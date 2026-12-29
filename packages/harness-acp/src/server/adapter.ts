@@ -30,8 +30,6 @@ import {
   type HarnessThreadId,
   type HarnessUserInputAnswers,
   type RuntimeMode,
-  mcpServerVariableRecord,
-  type ResolvedMcpServer,
   type RuntimeRequestId,
   type ThreadTokenUsageSnapshot,
   type ThreadId,
@@ -57,7 +55,6 @@ import {
   omitToolOutputImageData,
   toolOutputImages,
 } from "@xcode/shared/toolOutput";
-import { SpawnExecutableResolution } from "@xcode/shared/shell";
 import { FILE_HEADERS_ONLY, formatPatch, structuredPatch } from "diff";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
@@ -1199,41 +1196,6 @@ const writeAcpMcpCallLauncher = Effect.fn("AcpAdapter.writeAcpMcpCallLauncher")(
     ),
   );
 });
-/**
- * The user's MCP servers as ACP entries. ACP wants an absolute command, so a bare name
- * like `npx` is looked up on the agent's PATH (sent as typed if not found). Http entries
- * are dropped later for agents that don't advertise http.
- */
-function acpUserMcpServers(
-  servers: ReadonlyArray<ResolvedMcpServer>,
-  resolveCommand: (server: string, command: string) => string,
-): ReadonlyArray<EffectAcpSchema.McpServer> {
-  return servers.map((server) =>
-    server.transport.type === "stdio"
-      ? {
-          // Untyped like X Code's own entry: the shape every ACP version accepts.
-          name: server.name,
-          command: resolveCommand(server.name, server.transport.command),
-          args: [...server.transport.args],
-          env: Object.entries(mcpServerVariableRecord(server.transport.env)).map(
-            ([name, value]) => ({ name, value }),
-          ),
-        }
-      : {
-          type: "http" as const,
-          name: server.name,
-          url: server.transport.url,
-          headers: Object.entries(mcpServerVariableRecord(server.transport.headers)).map(
-            ([name, value]) => ({ name, value }),
-          ),
-        },
-  );
-}
-
-function isGatewayRoutedHttpMcpServer(server: ResolvedMcpServer, endpoint: string): boolean {
-  return server.transport.type === "http" && server.transport.url.startsWith(`${endpoint}/up/`);
-}
-
 function acpMcpProcessEnvironment(
   session: McpHarnessSession.McpHarnessSessionConfig,
   self: SelfInvocation,
@@ -1253,13 +1215,12 @@ function acpMcpProcessEnvironment(
   };
 }
 
-export function acpMcpContext(
+function acpMcpContext(
   session: McpHarnessSession.McpHarnessSessionConfig | undefined,
   self: SelfInvocation,
   mcpOverHttp: boolean | undefined,
   deferMcpTools: boolean | "proxy" | undefined,
   callLauncher: string | undefined,
-  resolveCommand: (server: string, command: string) => string = (_server, command) => command,
 ): AcpMcpContext {
   if (session === undefined) {
     return { servers: [], acpServers: [], httpServers: [] };
@@ -1281,33 +1242,6 @@ export function acpMcpContext(
         ];
   const exposure = mcpToolExposureMode(deferMcpTools);
   const bridgeToolExposure = exposure === "deferred-proxy" ? exposure : undefined;
-  // Both lists carry them: an agent that takes X Code's server over ACP or HTTP
-  // gets only that list, so the user's servers would otherwise be lost.
-  const userServers = acpUserMcpServers(session.tools?.servers ?? [], resolveCommand);
-  // The MCP gateway serves servers X Code signed in to at `<endpoint>/up/<name>`, with the session's
-  // own bearer. Agents without HTTP MCP drop those, so they reach them through the stdio bridge.
-  const sourceServers = session.tools?.servers ?? [];
-  const isRouted = (server: ResolvedMcpServer) =>
-    isGatewayRoutedHttpMcpServer(server, session.endpoint);
-  const bridgedUserServers: ReadonlyArray<EffectAcpSchema.McpServer> = [
-    ...acpUserMcpServers(
-      sourceServers.filter((server) => !isRouted(server)),
-      resolveCommand,
-    ),
-    ...sourceServers.filter(isRouted).map((server) => ({
-      name: server.name,
-      command: self.command,
-      args: [...selfInvocationArgs(self, ["acp-mcp-bridge"])],
-      env: [
-        { name: "ELECTRON_RUN_AS_NODE", value: "1" },
-        {
-          name: "XCODEAPP_ACP_MCP_ENDPOINT",
-          value: server.transport.type === "http" ? server.transport.url : "",
-        },
-        { name: "XCODEAPP_ACP_MCP_AUTHORIZATION", value: session.authorizationHeader },
-      ],
-    })),
-  ];
   // codex-acp 1.2.0 and pi-acp drop injected HTTP servers, so HTTP is opt-in per flavor.
   return {
     config: session,
@@ -1326,13 +1260,8 @@ export function acpMcpContext(
         ],
       },
       ...catalogServers,
-      ...bridgedUserServers,
     ],
-    acpServers: [
-      { type: "acp", name: "xcode", serverId: "xcode" },
-      ...catalogServers,
-      ...bridgedUserServers,
-    ],
+    acpServers: [{ type: "acp", name: "xcode", serverId: "xcode" }, ...catalogServers],
     httpServers:
       mcpOverHttp === true
         ? [
@@ -1348,7 +1277,6 @@ export function acpMcpContext(
               ],
             },
             ...catalogServers,
-            ...userServers,
           ]
         : [],
     endpoint: session.endpoint,
@@ -2838,30 +2766,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
   yield* mcpSessions.recoversToolResultImages(options.instanceId);
   const { flavor, selfInvocation: self } = options;
   const callLauncher = yield* writeAcpMcpCallLauncher(host.paths.stateDir);
-  const resolveExecutable = yield* SpawnExecutableResolution;
-  const hostPlatform = yield* HostProcess.Platform;
-  const hostEnvironment = yield* HostProcess.Environment;
-  // Absolute paths for the user's stdio servers; one not found is sent as typed.
-  // Each server's own env (a PATH of its own, say) applies to finding its command.
-  const resolveCommands = (session: McpHarnessSession.McpHarnessSessionConfig | undefined) =>
-    Effect.forEach(
-      (session?.tools?.servers ?? []).flatMap((server) =>
-        server.transport.type === "stdio" ? [{ name: server.name, ...server.transport }] : [],
-      ),
-      ({ name, command, env }) =>
-        Effect.promise(async () => {
-          try {
-            const environment = { ...hostEnvironment, ...mcpServerVariableRecord(env) };
-            return [
-              name,
-              (await resolveExecutable(command, hostPlatform, environment)) ?? command,
-            ] as const;
-          } catch {
-            return [name, command] as const;
-          }
-        }),
-    ).pipe(Effect.map((pairs) => new Map(pairs)));
-  // Terminals only need the MCP env, so they skip the executable lookups readMcpContext does.
+  // Terminals only need the MCP env.
   const readTerminalEnvironment = (threadId: ThreadId | null) =>
     threadId === null || options.clientTerminals === undefined
       ? Effect.undefined
@@ -2874,37 +2779,12 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                 : acpMcpProcessEnvironment(session, self, callLauncher),
             ),
           );
-  const readMcpContext = (
-    threadId: ThreadId | null,
-    cwd: string,
-    workspaceEnvironment: NodeJS.ProcessEnv,
-  ) =>
-    threadId === null
-      ? Effect.succeed(
-          acpMcpContext(undefined, self, flavor.mcpOverHttp, flavor.deferMcpTools, callLauncher),
-        )
-      : Effect.gen(function* () {
-          const session = yield* McpHarnessSession.withCommandsOnFirstUse(
-            yield* mcpSessions.read(threadId),
-            {
-              agent: "acp",
-              cwd,
-              environment: {
-                ...(options.environment ?? hostEnvironment),
-                ...workspaceEnvironment,
-              },
-            },
-          );
-          const commands = yield* resolveCommands(session);
-          return acpMcpContext(
-            session,
-            self,
-            flavor.mcpOverHttp,
-            flavor.deferMcpTools,
-            callLauncher,
-            (server, command) => commands.get(server) ?? command,
-          );
-        });
+  const readMcpContext = (threadId: ThreadId | null) =>
+    (threadId === null ? Effect.undefined : mcpSessions.read(threadId)).pipe(
+      Effect.map((session) =>
+        acpMcpContext(session, self, flavor.mcpOverHttp, flavor.deferMcpTools, callLauncher),
+      ),
+    );
   const acknowledgeMcpContext = (
     context: AcpMcpContext,
     started: AcpSessionRuntime.AcpSessionRuntimeStartResult,
@@ -2947,8 +2827,8 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
         const sessionCwd = input.runtimePolicy.cwd ?? process.cwd();
         const readSessionMcpContext = (threadId: ThreadId | null) =>
           Object.keys(workspaceEnvironment).length === 0
-            ? readMcpContext(threadId, sessionCwd, workspaceEnvironment)
-            : readMcpContext(threadId, sessionCwd, workspaceEnvironment).pipe(
+            ? readMcpContext(threadId)
+            : readMcpContext(threadId).pipe(
                 Effect.map((context): AcpMcpContext => ({
                   ...context,
                   processEnvironment: { ...context.processEnvironment, ...workspaceEnvironment },
@@ -7424,44 +7304,6 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               completedAt: now,
               updatedAt: now,
             },
-          });
-        });
-
-        /**
-         * The runtime leaves unbridged http servers out for an agent that does not accept http.
-         * Said once per native session, and again when the skipped set changes.
-         */
-        const noticedSkippedMcpServers = new Map<string, string>();
-        const emitSkippedMcpServersNotice = Effect.fnUntraced(function* (context: ActiveAcpTurn) {
-          const setup = yield* Ref.get(activeSessionSetup);
-          if (
-            setup === null ||
-            (setup.acceptsHttpMcpServers ??
-              AcpSessionRuntime.acceptsHttpMcpServers(setup.initializeResult))
-          ) {
-            return;
-          }
-          const session = yield* mcpSessions.read(context.input.threadId);
-          const names =
-            session === undefined
-              ? []
-              : (session.tools?.servers ?? [])
-                  .filter(
-                    (server) =>
-                      server.transport.type === "http" &&
-                      !isGatewayRoutedHttpMcpServer(server, session.endpoint),
-                  )
-                  .map((server) => server.name);
-          const key = names.join("\n");
-          if (key === (noticedSkippedMcpServers.get(context.nativeThreadId) ?? "")) return;
-          noticedSkippedMcpServers.set(context.nativeThreadId, key);
-          if (names.length === 0) return;
-          yield* emitNotice(context, {
-            severity: "warning",
-            // The row shows one truncated line, so the names come first.
-            title: `MCP servers skipped: ${names.join(", ")}`,
-            description:
-              "This agent does not accept MCP servers that connect over HTTP, so X Code left them out of this session. Local command servers and signed-in servers routed through the MCP gateway still work.",
           });
         });
 
@@ -13131,7 +12973,6 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               createdAt: startedAt,
               updatedAt: startedAt,
             });
-            yield* emitSkippedMcpServersNotice(context);
             if (followsAgentWorkState)
               yield* runtimeCallbackPermit.withPermit(syncNativeChildren(context));
             if (
@@ -14671,11 +14512,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                     driver,
                     forkInput.sourceHarnessThread,
                   );
-                  const mcpContext = yield* readMcpContext(
-                    forkInput.targetThreadId,
-                    sessionCwd,
-                    workspaceEnvironment,
-                  );
+                  const mcpContext = yield* readMcpContext(forkInput.targetThreadId);
                   prepareTerminalEnvironment(mcpContext.processEnvironment);
                   const forked = yield* runtime.forkSession(
                     sourceSessionId,

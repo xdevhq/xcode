@@ -1,13 +1,8 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import {
-  ForwardCompatibleArray,
-  ProjectId,
-  ThreadId,
-  TrimmedNonEmptyString,
-} from "./baseSchemas.ts";
-import { HarnessDriverKind, HarnessInstanceId } from "./harnessInstance.ts";
+import { ForwardCompatibleArray, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { HarnessDriverKind } from "./harnessInstance.ts";
 
 /**
  * MCP servers and skill switches that X Code applies to every provider session.
@@ -159,24 +154,10 @@ export const ThreadToolOverrides = Schema.Struct({
 });
 export type ThreadToolOverrides = typeof ThreadToolOverrides.Type;
 
-/** An MCP server as a provider session receives it: secrets materialized, enabled only. */
+/** An MCP server with its secrets, as signing in to it needs. */
 export interface ResolvedMcpServer {
   readonly name: McpServerName;
   readonly transport: McpServerTransport;
-  /** A command server that starts with every session, not on first use. */
-  readonly eager?: boolean;
-}
-
-/** Variables as a provider needs them; a redacted value that never materialized is dropped. */
-export function mcpServerVariableRecord(
-  variables: ReadonlyArray<McpServerVariable>,
-): Record<string, string> {
-  const record: Record<string, string> = {};
-  for (const variable of variables) {
-    if (variable.valueRedacted === true && variable.value.length === 0) continue;
-    record[variable.name] = variable.value;
-  }
-  return record;
 }
 
 /** What a row shows for a server: its command line or URL, never a secret. */
@@ -185,52 +166,6 @@ export function mcpServerTransportSummary(transport: McpServerTransport): string
     ? [transport.command, ...transport.args].join(" ")
     : transport.url;
 }
-
-// ── Listing ──────────────────────────────────────────────────────────
-
-export const AgentToolsListInput = Schema.Struct({
-  /** Report what this thread's sessions get, its overrides included. */
-  threadId: Schema.optional(ThreadId),
-  /** Without a thread: what a new thread in this project gets. */
-  projectId: Schema.optional(ProjectId),
-});
-export type AgentToolsListInput = typeof AgentToolsListInput.Type;
-
-export const AgentToolsMcpServer = Schema.Struct({
-  name: McpServerName,
-  /** Its command line or URL, never a secret. */
-  summary: Schema.String,
-  definedBy: Schema.Literals(["settings", "project"]),
-  /** On before the thread's overrides apply. */
-  settingsEnabled: Schema.Boolean,
-  /** On for the thread's sessions. */
-  enabled: Schema.Boolean,
-});
-export type AgentToolsMcpServer = typeof AgentToolsMcpServer.Type;
-
-export const AgentToolsSkill = Schema.Struct({
-  name: Schema.String,
-  description: Schema.optionalKey(Schema.String),
-  /** The provider instances whose agents can load it. */
-  harnesses: Schema.Array(HarnessInstanceId),
-  settingsEnabled: Schema.Boolean,
-  enabled: Schema.Boolean,
-});
-export type AgentToolsSkill = typeof AgentToolsSkill.Type;
-
-export const AgentToolsList = Schema.Struct({
-  mcpServers: Schema.Array(AgentToolsMcpServer),
-  skills: Schema.Array(AgentToolsSkill),
-});
-export type AgentToolsList = typeof AgentToolsList.Type;
-
-export class AgentToolsListError extends Schema.TaggedError<AgentToolsListError>()(
-  "AgentToolsListError",
-  {
-    message: TrimmedNonEmptyString,
-    cause: Schema.optional(Schema.Defect()),
-  },
-) {}
 
 // ── Servers agents configure themselves ─────────────────────────────
 
@@ -268,7 +203,7 @@ export const AgentMcpServer = Schema.Struct({
   cwd: Schema.optionalKey(Schema.String),
   /** Variables and headers whose written values the user enters again. */
   valuesToEnter: Schema.Array(Schema.String),
-  /** Settings that Settings → Tools keeps no place for, such as a working folder or timeouts. */
+  /** Settings of the agent's config that X has no place for, such as timeouts. */
   dropped: Schema.Array(Schema.String),
   sources: Schema.Array(AgentMcpServerSource),
   /** Its icon as a small data URL: the one it advertises, else its site's favicon. */

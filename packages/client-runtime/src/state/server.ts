@@ -7,7 +7,6 @@ import {
 } from "../errors/translatable.ts";
 import {
   type EnvironmentId,
-  type ProjectId,
   SERVER_SETTINGS_DEFAULTS_DIGEST,
   type ServerConfig,
   type ServerFeatureFlags,
@@ -55,7 +54,6 @@ import * as EnvironmentSupervisor from "../connection/supervisor.ts";
 import { safeErrorLogAttributes } from "../errors/safeLog.ts";
 import * as Persistence from "../platform/persistence.ts";
 import { persistQuery, type QueryPersistence } from "./queryPersistence.ts";
-import { sameData } from "./sameData.ts";
 import {
   allWorkflowRunNodes,
   groupWorkflowRuns,
@@ -76,7 +74,7 @@ import {
 } from "../rpc/client.ts";
 import type { RpcSession } from "../rpc/session.ts";
 import { mSource, msg, type M } from "gt-i18n";
-import { bumpMcpGatewayRevision, mcpGatewayRevision } from "./mcpGatewayRevision.ts";
+import { mcpServersRevision } from "./mcpServersRevision.ts";
 import * as EnvironmentServers from "./environmentServers.ts";
 import {
   EMPTY_SERVER_LIFECYCLE_STATE,
@@ -1247,81 +1245,6 @@ export function createServerEnvironmentAtoms<R, E>(
       Atom.withLabel(`environment-data:server:providers:${environmentId}`),
     ),
   );
-  // Changes only when what `tools.list` reads does: MCP/skill settings or harnesses' skill scans.
-  const toolsListInputs = Atom.family((environmentId: EnvironmentId) =>
-    Atom.make((get) => {
-      const settings = get(settingsValueAtom(environmentId));
-      const harnesses = get(harnessesValueAtom(environmentId));
-      return {
-        mcpServers: settings?.mcpServers ?? null,
-        disabledSkills: settings?.disabledSkills ?? null,
-        projectToolOverrides:
-          settings === null
-            ? null
-            : Object.fromEntries(
-                Object.entries(settings.projectSettingsOverrides).flatMap(([projectId, override]) =>
-                  override.mcpServers === undefined && override.disabledSkills === undefined
-                    ? []
-                    : [
-                        [
-                          projectId,
-                          {
-                            mcpServers: override.mcpServers,
-                            disabledSkills: override.disabledSkills,
-                          },
-                        ],
-                      ],
-                ),
-              ),
-        harnesses:
-          harnesses?.map((harness) => ({
-            instanceId: harness.instanceId,
-            enabled: harness.enabled,
-            skills: harness.skills,
-            workspaceSnapshots: harness.workspaceSnapshots?.map((snapshot) => ({
-              cwd: snapshot.cwd,
-              skills: snapshot.skills,
-            })),
-          })) ?? null,
-      };
-    }).pipe(Atom.withEquality(sameData)),
-  );
-  const mcpGatewayInputs = Atom.family((environmentId: EnvironmentId) =>
-    Atom.make((get) => {
-      const settings = get(settingsValueAtom(environmentId));
-      return {
-        enabled: settings?.mcpGatewayEnabled ?? false,
-        mcpServers: settings?.mcpServers ?? null,
-        secretProviders: settings?.secretProviders ?? null,
-        revision: get(mcpGatewayRevision(environmentId)),
-      };
-    }).pipe(Atom.withEquality(sameData)),
-  );
-  /** A project's own servers on top: an agent can add or remove one while Settings shows them. */
-  const projectMcpGatewayInputs = Atom.family((key: string) => {
-    const [environmentId, projectId] = JSON.parse(key) as [EnvironmentId, ProjectId];
-    return Atom.make((get) => ({
-      environment: get(mcpGatewayInputs(environmentId)),
-      mcpServers:
-        get(settingsValueAtom(environmentId))?.projectSettingsOverrides[projectId]?.mcpServers ??
-        null,
-    })).pipe(Atom.withEquality(sameData));
-  });
-  // Only which servers sit at which addresses, and sign-ins, change an icon; other settings don't.
-  const mcpServerIconInputs = Atom.family((environmentId: EnvironmentId) =>
-    Atom.make((get) => {
-      const servers = get(settingsValueAtom(environmentId))?.mcpServers ?? {};
-      const addresses = Object.entries(servers)
-        .map(([name, config]) =>
-          config.transport.type === "http" ? `${name} ${config.transport.url}` : name,
-        )
-        .sort()
-        .join("\n");
-      return `${get(mcpGatewayRevision(environmentId))}\n${addresses}`;
-    }),
-  );
-  const bumpMcpGateway = (registry: AtomRegistry.AtomRegistry, environmentId: EnvironmentId) =>
-    Effect.sync(() => bumpMcpGatewayRevision(registry, environmentId));
   const lifecycleStateFamily = Atom.family((environmentId: EnvironmentId) =>
     runtime
       .atom(
@@ -1533,21 +1456,6 @@ export function createServerEnvironmentAtoms<R, E>(
     threadGroupsEnabledAtom,
     usageModelFilterAtom,
     harnessesValueAtom,
-    /** A thread's MCP servers and skills; `enabled` reads its overrides as of the last fetch. */
-    toolsList: createEnvironmentRpcQueryAtomFamily(runtime, {
-      label: "environment-data:server:tools-list",
-      tag: WS_METHODS.toolsList,
-      refreshTrigger: ({ environmentId }) => toolsListInputs(environmentId),
-    }),
-    /** The environment's MCP servers, or a project's own, as the gateway sees them. */
-    mcpGatewayServers: createEnvironmentRpcQueryAtomFamily(runtime, {
-      label: "environment-data:server:mcp-gateway-servers",
-      tag: WS_METHODS.mcpGatewayServers,
-      refreshTrigger: ({ environmentId, input }) =>
-        input.projectId === undefined
-          ? mcpGatewayInputs(environmentId)
-          : projectMcpGatewayInputs(JSON.stringify([environmentId, input.projectId])),
-    }),
     /**
      * Each server's icon by name, fetched once per environment and shared by every transcript row
      * that names the server, so no tool row carries one.
@@ -1555,26 +1463,12 @@ export function createServerEnvironmentAtoms<R, E>(
     mcpServerIcons: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:server:mcp-server-icons",
       tag: WS_METHODS.mcpServerIcons,
-      refreshTrigger: ({ environmentId }) => mcpServerIconInputs(environmentId),
+      refreshTrigger: ({ environmentId }) => mcpServersRevision(environmentId),
     }),
     /** Servers the environment's agents load from their own configs. */
     agentMcpServers: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:server:agent-mcp-servers",
       tag: WS_METHODS.toolsAgentMcpServers,
-    }),
-    mcpGatewaySignInStart: createEnvironmentRpcCommand(runtime, {
-      label: "environment-data:server:mcp-gateway-sign-in-start",
-      tag: WS_METHODS.mcpGatewaySignInStart,
-    }),
-    mcpGatewaySignInComplete: createEnvironmentRpcCommand(runtime, {
-      label: "environment-data:server:mcp-gateway-sign-in-complete",
-      tag: WS_METHODS.mcpGatewaySignInComplete,
-      onSuccess: ({ environmentId }, registry) => bumpMcpGateway(registry, environmentId),
-    }),
-    mcpGatewaySignOut: createEnvironmentRpcCommand(runtime, {
-      label: "environment-data:server:mcp-gateway-sign-out",
-      tag: WS_METHODS.mcpGatewaySignOut,
-      onSuccess: ({ environmentId }, registry) => bumpMcpGateway(registry, environmentId),
     }),
     harnessAuthState: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
       label: "environment-data:provider:auth-state",

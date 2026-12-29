@@ -1,5 +1,5 @@
 /**
- * Moves the MCP servers of settings.json (Settings → Tools) into Resources, with their secrets,
+ * Moves the MCP servers of settings.json into Resources, with their secrets,
  * sign-ins and project versions. It runs at every start and whenever those servers change, so
  * settings.json stays a way to add one. A server that can't move stays as it is, with a reason.
  */

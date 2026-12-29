@@ -51,7 +51,6 @@ export function LabsSettingsPanel() {
         <WorkflowsRow />
         <WorkflowSkippedRunsRow />
         <BackgroundCompactionRow />
-        <McpGatewayRow />
         <FastWorktreeCheckoutRow />
         {isElectron && !isMacPlatform(navigator.platform) ? <KeepRunningInTrayRow /> : null}
         <DeleteOldToolCallsRow />
@@ -419,29 +418,6 @@ function BackgroundCompactionRow() {
             updateSettings({ backgroundCompactionEnabled: Boolean(checked) })
           }
           aria-label={gt`Background compaction`}
-        />
-      }
-    />
-  );
-}
-
-function McpGatewayRow() {
-  const searchableSetting = useSearchableSetting();
-  const settings = useScopedSettings();
-  const updateSettings = useUpdateScopedSettings();
-  const gt = useGT();
-  return (
-    <SettingsRow
-      serverScoped
-      {...searchableSetting("mcp-gateway-beta")}
-      settingKeys={["mcpGatewayEnabled"]}
-      description={gt`X Code handles HTTP MCP sign-in. Sign in again here if you signed in elsewhere. Once X Code knows the tools, Claude starts command servers on first use. To start a server every session, use Settings → Tools. Changes apply when the agent restarts.`}
-      control={
-        <ScopedSwitch
-          settingKeys={["mcpGatewayEnabled"]}
-          checked={settings.mcpGatewayEnabled}
-          onCheckedChange={(checked) => updateSettings({ mcpGatewayEnabled: Boolean(checked) })}
-          aria-label={gt`MCP gateway`}
         />
       }
     />

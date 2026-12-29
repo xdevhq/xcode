@@ -2,7 +2,6 @@
 import * as NodeCrypto from "node:crypto";
 
 import type { McpStdioTransport } from "@xcode/contracts";
-import type { McpHarnessSessionConfig } from "@xcode/harness-core/server/mcpSession";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -46,20 +45,18 @@ const volatileName =
   /^(?:PWD|OLDPWD|SHLVL|_|JOURNAL_STREAM|INVOCATION_ID|SYSTEMD_EXEC_PID|XCODEAPP_(?:THREAD_ID|CLAUDE_CLI)|CLAUDE_PROJECT_DIR|CLAUDE_CODE_(?:SESSION_ID|TASK_LIST_ID|PROMPT_CACHE_TTL|RESUME_REASON|RESUME_INTERRUPTED_TURN)|MCP_CONNECTION_NONBLOCKING)$/i;
 
 /** The variables a server's tools can depend on, for a key that threads with equal ones share. */
-export const lastingVariables = (environment: NodeJS.ProcessEnv) =>
+const lastingVariables = (environment: NodeJS.ProcessEnv) =>
   Object.keys(environment)
     .filter((key) => !volatileName.test(key) && environment[key] !== undefined)
     .sort()
     .map((key) => [key, environment[key]]);
 
-export const digest = (value: unknown) =>
+const digest = (value: unknown) =>
   NodeCrypto.createHash("sha256").update(stringify(value)).digest("hex");
 
 /** A route that answers from the tool list an earlier session saved, and saves what this one learns. */
 export const openCatalogRoute = Effect.fn("StdioCatalog.openCatalogRoute")(function* (input: {
   readonly server: StdioServer;
-  /** What the saved list must not contain, beside the command's own secrets. */
-  readonly session: Pick<McpHarnessSessionConfig, "authorizationHeader" | "tools">;
   readonly directory: string;
   readonly environment: NodeJS.ProcessEnv;
   /** What else the list depends on, such as the harness instance and the project. */
@@ -67,7 +64,7 @@ export const openCatalogRoute = Effect.fn("StdioCatalog.openCatalogRoute")(funct
   readonly connect: Connect;
   readonly startupMs?: number;
 }) {
-  const { server, session, directory, environment, connect } = input;
+  const { server, directory, environment, connect } = input;
   const { name, transport } = server;
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -117,7 +114,7 @@ export const openCatalogRoute = Effect.fn("StdioCatalog.openCatalogRoute")(funct
     const time = complete || savedTime === undefined ? yield* Clock.currentTimeMillis : savedTime;
     const next = NodeCrypto.randomUUID();
     const text = stringify({ time, revision: next, catalog });
-    if (exposesSecret(text, transport, environment, session)) {
+    if (exposesSecret(text, transport, environment)) {
       yield* fs.remove(file, { force: true });
       revision = undefined;
       return yield* Effect.fail("sensitive catalog");
@@ -158,12 +155,7 @@ export const openCatalogRoute = Effect.fn("StdioCatalog.openCatalogRoute")(funct
   );
 });
 
-function exposesSecret(
-  text: string,
-  transport: McpStdioTransport,
-  env: NodeJS.ProcessEnv,
-  session: Pick<McpHarnessSessionConfig, "authorizationHeader" | "tools">,
-) {
+function exposesSecret(text: string, transport: McpStdioTransport, env: NodeJS.ProcessEnv) {
   const secrets = [
     ...transport.args.flatMap((arg, i, args) => {
       const header =
@@ -181,13 +173,6 @@ function exposesSecret(
         );
       return flag ? [flag[1] ?? args[i + 1]] : credentialUrl.test(value) ? [value] : [];
     }),
-    session.authorizationHeader.replace(/^Bearer /, ""),
-    env.CLAUDE_CODE_SESSION_ID,
-    ...(session.tools?.servers.flatMap((s) =>
-      s.transport.type === "http"
-        ? s.transport.headers.flatMap(({ value }) => [value, value.replace(/^Bearer /i, "")])
-        : [],
-    ) ?? []),
     ...transport.env.flatMap(({ value, sensitive }) =>
       trivialEnvValue.test(value) || (!sensitive && /^[a-z]{1,12}$/i.test(value)) ? [] : [value],
     ),

@@ -31,7 +31,6 @@ export type SettingsPath =
   | "/settings/harnesses"
   | "/settings/resources"
   | "/settings/plugins"
-  | "/settings/tools"
   | "/settings/threads"
   | "/settings/browser"
   | "/settings/devices"
@@ -116,7 +115,6 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string | Msg
   "/settings/devices": msg("Devices"),
   "/settings/notifications": msg("Notifications"),
   "/settings/automations": msg("Automations"),
-  "/settings/tools": msg("Tools"),
   "/settings/source-control": msg("Source control & issues"),
   "/settings/worktrees": msg("Worktrees"),
   "/settings/connections": msg("Environments"),
@@ -168,7 +166,6 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
       "/settings/harnesses",
       "/settings/resources",
       "/settings/plugins",
-      "/settings/tools",
       "/settings/threads",
       "/settings/browser",
       "/settings/devices",
@@ -690,13 +687,6 @@ const SETTINGS_ROWS = [
     searchTerms: [
       msg("beta compact compaction context window summarize pause codex claude pi opencode"),
     ],
-  },
-  {
-    id: "mcp-gateway-beta",
-    title: msg("MCP gateway"),
-    to: "/settings/labs",
-    scope: "environment-defaults",
-    searchTerms: [msg("beta mcp server gateway sign in oauth token claude codex connector proxy")],
   },
   {
     id: "worktree-fast-checkout",
@@ -1447,15 +1437,6 @@ const SETTINGS_ROWS = [
     searchTerms: [msg("Scheduled tasks"), msg("Alert rules"), msg("Active watches")],
   },
   {
-    id: "mcp-servers",
-    title: msg("MCP servers"),
-    to: "/settings/tools",
-    scope: "environment",
-    searchTerms: [
-      msg("tools mcp server add edit remove sign in sign out oauth gateway connector token revoke"),
-    ],
-  },
-  {
     id: "agent-browser-access",
     title: msg("Agent browser access"),
     to: "/settings/browser",
@@ -1591,12 +1572,12 @@ const SETTINGS_ROWS = [
     searchTerms: [msg("inventory agent tools skills commands snippets mcp servers applied")],
   },
   {
-    id: "mcp-catalog",
+    id: "mcp-servers",
     title: msg("MCP servers"),
     to: "/settings/resources",
-    targetId: "mcp-servers",
     searchTerms: [
       msg("model context protocol tools oauth headers secrets providers session override"),
+      msg("tools mcp server add edit remove sign in sign out oauth gateway connector token revoke"),
       msg("import mcp servers claude codex grok cursor kiro antigravity config"),
     ],
   },
@@ -2228,7 +2209,6 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/relay": null,
   "/settings/secrets": null,
   "/settings/automations": null,
-  "/settings/tools": null,
   "/settings/maintenance": null,
   "/settings/labs": null,
   "/settings/about": null,
@@ -2240,6 +2220,7 @@ const RENAMED_SETTINGS_PATHS: ReadonlyMap<string, SettingsPath> = new Map([
   ["/settings/scheduled-tasks", "/settings/automations"],
   ["/settings/storage", "/settings/maintenance"],
   ["/settings/beta", "/settings/labs"],
+  ["/settings/tools", "/settings/resources"],
 ]);
 const SPLIT_SETTINGS_PATHS: ReadonlySet<string> = new Set([
   "/settings/general",

@@ -31,11 +31,7 @@ import {
   TerminalToolError,
 } from "@xcode/contracts";
 import * as ProjectWorkGateway from "./projectWork/ProjectWorkGateway.ts";
-import {
-  AgentToolsListError,
-  GitCommandError,
-  OrchestrationDispatchCommandError,
-} from "@xcode/contracts";
+import { GitCommandError, OrchestrationDispatchCommandError } from "@xcode/contracts";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- A synchronous digest inside the pure provider mapping.
 import * as NodeCrypto from "node:crypto";
 import * as FeatureFlags from "@xcode/shared/FeatureFlags";
@@ -47,7 +43,6 @@ import * as NodeHttpServerRequest from "@effect/platform-node/NodeHttpServerRequ
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Cause from "effect/Cause";
 import * as AgentMcpServers from "./mcp/AgentMcpServers.ts";
-import { listAgentTools } from "./mcp/resolveAgentTools.ts";
 import * as Orchestrator from "./orchestration-v2/Orchestrator.ts";
 import { CanRememberProjectApproval } from "./orchestration-v2/CommandPolicy.ts";
 import * as PeerClientPairing from "./peer/PeerClientPairing.ts";
@@ -4198,7 +4193,6 @@ const layerRemainingWsRpc = (
         const mcpAppRequests = yield* McpAppRequests.McpAppRequests;
         const mcpSignIn = yield* McpSignIn.McpSignIn;
         const mcpCatalogClient = yield* McpCatalogClientService.McpCatalogClientService;
-        const toolsServersMove = yield* McpToolsServersMove.McpToolsServersMove;
         const agentMcpServers = yield* AgentMcpServers.AgentMcpServers;
         const analytics = yield* AnalyticsService.AnalyticsService;
         const originProps = clientAnalyticsProps;
@@ -5000,29 +4994,8 @@ const layerRemainingWsRpc = (
           [WS_METHODS.mcpAppsReadResource]: (input) => mcpAppRequests.readResource(input),
           [WS_METHODS.harnessMcpSignInStart]: (input) => mcpSignIn.start(input),
           [WS_METHODS.harnessMcpSignInComplete]: (input) => mcpSignIn.complete(input),
-          [WS_METHODS.mcpGatewayServers]: Effect.fn("Ws.mcpGatewayServers")(function* (input) {
-            const listed = yield* mcpSignIn.gatewayServers(input);
-            const reasons = yield* toolsServersMove.notMoved;
-            const fromPolicy = yield* toolsServersMove.fromPolicy;
-            return {
-              ...listed,
-              servers: listed.servers.flatMap((server) => {
-                if (fromPolicy.has(server.name)) return [];
-                const notMoved = reasons.get(server.name);
-                return notMoved === undefined ? server : { ...server, notMoved };
-              }),
-            };
-          }),
-          [WS_METHODS.mcpServerIcons]: Effect.fn("Ws.mcpServerIcons")(function* () {
-            const [own, resources] = yield* Effect.all(
-              [mcpSignIn.serverIcons, mcpCatalogClient.serverIcons],
-              { concurrency: 2 },
-            );
-            return { icons: { ...own.icons, ...resources } };
-          }),
-          [WS_METHODS.mcpGatewaySignInStart]: (input) => mcpSignIn.gatewaySignInStart(input),
-          [WS_METHODS.mcpGatewaySignInComplete]: (input) => mcpSignIn.gatewaySignInComplete(input),
-          [WS_METHODS.mcpGatewaySignOut]: (input) => mcpSignIn.gatewaySignOut(input),
+          [WS_METHODS.mcpServerIcons]: () =>
+            mcpCatalogClient.serverIcons.pipe(Effect.map((icons) => ({ icons }))),
           [WS_METHODS.harnessUploadFeedback]:
             /* Request instrumentation already owns the span; keep this helper in that context. */
             Effect.fnUntraced(
@@ -5168,54 +5141,6 @@ const layerRemainingWsRpc = (
               Effect.andThen(peerLinkRequests.answer(input)),
             ),
           [WS_METHODS.toolsAgentMcpServers]: () => agentMcpServers.list,
-          [WS_METHODS.toolsList]: Effect.fnUntraced(function* (input) {
-            const thread =
-              input.threadId === undefined
-                ? undefined
-                : (yield* threadManagement.getThreadRecords(input.threadId, []).pipe(
-                    Effect.mapError(
-                      (cause) =>
-                        new AgentToolsListError({
-                          message: `Couldn't read thread ${input.threadId}.`,
-                          cause,
-                        }),
-                    ),
-                  )).thread;
-            const projectId = thread?.projectId ?? input.projectId ?? null;
-            // Some harnesses (Claude) scan skills per folder: the thread's worktree or project root.
-            const cwd =
-              thread?.worktreePath ??
-              (projectId === null
-                ? undefined
-                : Option.getOrUndefined(
-                    Option.map(
-                      yield* projectService
-                        .getById(projectId)
-                        .pipe(Effect.orElseSucceed(() => Option.none())),
-                      (project) => project.workspaceRoot,
-                    ),
-                  ));
-            if (cwd !== undefined) {
-              const scanCwd = yield* projectService.workspaceScanDirectory(cwd);
-              yield* Effect.forEach(
-                (yield* harnessRegistry.getHarnesses).filter((harness) => harness.enabled),
-                (harness) =>
-                  harnessRegistry.refreshWorkspaceSnapshot({
-                    instanceId: harness.instanceId,
-                    cwd,
-                    scanCwd,
-                  }),
-                { concurrency: "unbounded", discard: true },
-              );
-            }
-            return listAgentTools({
-              settings: yield* serverSettings.getSettings,
-              projectId,
-              overrides: thread?.toolOverrides,
-              harnesses: yield* harnessRegistry.getHarnesses,
-              cwd,
-            });
-          }),
           [WS_METHODS.threadHandoffOptions]: ({ threadId }) =>
             Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": threadId }).pipe(
               Effect.andThen(threadHandoff.options(threadId)),

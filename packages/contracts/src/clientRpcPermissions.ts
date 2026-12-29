@@ -89,9 +89,6 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.harnessAuthRemoveMethod]: AuthHarnessesManageScope,
   // An MCP sign-in stores a credential for the agent, as an account sign-in does.
   [WS_METHODS.harnessMcpSignInStart]: AuthHarnessesManageScope,
-  [WS_METHODS.mcpGatewaySignInStart]: AuthHarnessesManageScope,
-  [WS_METHODS.mcpGatewaySignInComplete]: AuthHarnessesManageScope,
-  [WS_METHODS.mcpGatewaySignOut]: AuthHarnessesManageScope,
   [WS_METHODS.harnessMcpSignInComplete]: AuthHarnessesManageScope,
   [WS_METHODS.previewClose]: AuthPreviewOperateScope,
   // Stopping a server signals its processes, as closing a terminal does.

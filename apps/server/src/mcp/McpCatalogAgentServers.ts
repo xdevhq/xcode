@@ -119,8 +119,7 @@ interface SaveInput<R> {
 }
 
 /**
- * Resources as agents' tools read and change it, in the shape they also use for the servers of
- * Settings → Tools. The caller has checked who asks.
+ * Resources as agents' tools read and change it. The caller has checked who asks.
  */
 export class McpCatalogAgentServers extends Context.Service<
   McpCatalogAgentServers,

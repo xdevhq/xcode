@@ -1,6 +1,6 @@
 /**
- * Reads the MCP servers agents load from their own config files, so Resources and Settings → Tools
- * can offer to add them to theirs. Read-only: X never writes a provider's config.
+ * Reads the MCP servers agents load from their own config files, so Resources can offer to import
+ * them. Read-only: X never writes a provider's config.
  */
 import {
   ClaudeSettings,

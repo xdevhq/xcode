@@ -56,8 +56,8 @@ function openCodeToolProjectionKind(
 ): "command_execution" | "file_change" | "file_search" | "web_search" | "dynamic_tool" {
   if (toolName.startsWith("mcp__") || resolveXcodeMcpToolId(toolName) !== null)
     return "dynamic_tool";
-  // OpenCode 2 registers the user's MCP servers as `xcu-<digest>-<server>`, so their tool names
-  // say nothing about what the tool does.
+  // Threads from before Resources called the user's MCP servers `xcu-<digest>-<server>`, so their
+  // tool names say nothing about what the tool does.
   if (toolName.startsWith("xcu-")) return "dynamic_tool";
   const normalized = toolName.toLowerCase();
   if (normalized === "todowrite") {

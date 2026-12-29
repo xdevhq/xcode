@@ -130,10 +130,6 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.harnessConsumeResetCredit]: AuthHarnessesManageScope,
   [WS_METHODS.harnessAuthComplete]: AuthHarnessesManageScope,
   [WS_METHODS.harnessMcpSignInStart]: AuthHarnessesManageScope,
-  [WS_METHODS.mcpGatewaySignInStart]: AuthHarnessesManageScope,
-  [WS_METHODS.mcpGatewaySignInComplete]: AuthHarnessesManageScope,
-  [WS_METHODS.mcpGatewaySignOut]: AuthHarnessesManageScope,
-  [WS_METHODS.mcpGatewayServers]: AuthOrchestrationReadScope,
   [WS_METHODS.mcpServerIcons]: AuthOrchestrationReadScope,
   [WS_METHODS.harnessMcpSignInComplete]: AuthHarnessesManageScope,
   [WS_METHODS.chatGptReconnectProfile]: AuthHarnessesManageScope,
@@ -156,7 +152,6 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.serverGetStorageCleanupReport]: AuthOrchestrationReadScope,
   [WS_METHODS.serverGetDatabaseStorage]: AuthOrchestrationReadScope,
   [WS_METHODS.serverGetSettings]: AuthOrchestrationReadScope,
-  [WS_METHODS.toolsList]: AuthOrchestrationReadScope,
   // Other agents' configs can name private URLs and commands; only someone who manages agents sees them.
   [WS_METHODS.toolsAgentMcpServers]: AuthHarnessesManageScope,
   [WS_METHODS.peerLinksList]: AuthAccessReadScope,

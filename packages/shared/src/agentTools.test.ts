@@ -9,7 +9,6 @@ import {
 } from "@xcode/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { applyThreadToolOverrides } from "./agentTools.ts";
 import { resolveProjectSettings } from "./projectSettings.ts";
 import { applyServerSettingsPatch } from "./serverSettings.ts";
 
@@ -89,25 +88,6 @@ describe("project tools overrides", () => {
       "grill-me",
       "prepare-pr",
     ]);
-  });
-});
-
-describe("thread tool overrides", () => {
-  const effective = {
-    disabledSkills: ["Playwright"],
-    mcpServers: { linear: { ...linear, enabled: false }, supabase },
-  };
-
-  it("lets a thread switch servers and skills either way, skipping servers settings lack", () => {
-    expect(
-      applyThreadToolOverrides(effective, {
-        mcpServers: { linear: true, supabase: false, missing: true },
-        skills: { playwright: true, "grill-me": false },
-      }),
-    ).toEqual({
-      disabledSkills: ["grill-me"],
-      mcpServers: { linear, supabase: { ...supabase, enabled: false } },
-    });
   });
 });
 

@@ -46,7 +46,10 @@ export function McpServersNotMoved({
       id="mcp-servers-not-moved"
       title={gt`Couldn't be moved here`}
       description={
-        <T>These MCP servers are still in settings.json. X Code moves each one once you fix it.</T>
+        <T>
+          These MCP servers are still in settings.json, so agents don't get them. X Code moves each
+          one once you fix it.
+        </T>
       }
     >
       {rows.map((row) => (

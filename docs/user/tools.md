@@ -1,31 +1,17 @@
-# MCP servers and skills
+# MCP servers and skills in settings.json
 
-> **MCP servers now live in [Resources](./agent-resources.md#mcp-servers).** X Code moves the ones you
-> added here on its own, with their secrets, sign-ins and project versions. If Resources already has a
-> different server of that name, the moved one gets a number, as in `house-2`. One that can't move works
-> as before; **Settings → Resources** lists it under **Couldn't be moved here** with what is in the way,
-> and X Code moves it once you fix that. A server you write into `settings.json` moves the same way. The rest of this page is about
-> servers that are still here.
+Manage MCP servers in [Resources](./agent-resources.md#mcp-servers), or ask an agent to add one. You can
+also write them into `<xcode-home>/userdata/settings.json` (`~/.xcode/userdata/settings.json` by default):
+X Code moves them into Resources on its own. Skills are hidden from agents in the same file.
 
-X Code can add MCP servers to the agent sessions on an environment and hide skills from its
-agents. Add, edit and remove servers in **Settings → Tools**, or ask an agent to add one: it asks you
-for any key in a private card. Either way, a value marked **Secret** goes to X Code's secret store,
-never into settings.json. You can also edit the environment's `<xcode-home>/userdata/settings.json`
-(`~/.xcode/userdata/settings.json` by default) yourself. X Code reads the file as soon as it's saved.
-Agent sessions get the change when they next start.
-
-The mobile app lists each server once for all your environments. Tap one to sign in, change it, or add
-it to more environments. A server's saved secrets stay on the environment that has them, so adding it
-to another one asks for them again.
-
-If the file isn't valid JSON or holds a value X Code can't read, X Code runs on default settings
-until the file is fixed. The server log says what it couldn't read.
+X Code reads the file as soon as it's saved. If it isn't valid JSON or holds a value X Code can't read,
+X Code runs on default settings until the file is fixed. The server log says what it couldn't read.
 
 ## MCP servers
 
 Servers go under `mcpServers`, keyed by name. A name starts with a lowercase letter and uses only
 lowercase letters, digits, `-` and `_`, up to 48 characters. Otherwise the JSON from a server's docs
-works as written. Never put a key or token in this file. Name an environment variable instead, as
+works as written. Don't put a key or token in this file. Name an environment variable instead, as
 `${NAME}`, `${NAME:-default}` or `${env:NAME}`:
 
 ```json
@@ -40,22 +26,16 @@ works as written. Never put a key or token in this file. Name an environment var
 }
 ```
 
-X Code fills in variables when an agent session starts, from the environment X Code runs in. On
-macOS and Linux it also reads them from your login shell, so an `export` in your shell profile works
-for the desktop app too. A server that names a variable that isn't set is left out of the session,
-and the server log says which variable.
+Once a server has moved, it's gone from the file. Change, switch off or remove it in **Settings →
+Resources**, where it's assigned to all harnesses and keeps reading its variables. If Resources already
+has a different server of that name, the moved one gets a number, as in `house-2`.
 
-A key an agent saved shows in the file as an empty value with `"valueRedacted": true`. Leave that
-line as it is to keep the key. Keys are stored under the server's name, so after renaming a server,
-ask an agent to set its keys again. X Code reads a value you write as written: a key typed into the
-file reaches the server as written. Header values and OAuth client secrets show hidden in the app,
-and the next settings save moves them to the secret store.
+Agents get a server only after it has moved. One that can't move stays in the file, and **Settings →
+Resources** lists it under **Couldn't be moved here** with what is in the way. X Code moves it once you
+fix that.
 
-Most servers that sign in with OAuth need nothing more: the first agent session that uses one shows
-a notice with a **Sign in** button. Some, such as Google's, only accept a client you registered with
-them yourself. In Settings → Tools, edit the server and fill in **OAuth client**, or give that
-client's ID and secret under `oauth` in the file, the secret as a `${NAME}` variable or saved by an
-agent like any other key:
+If a server only accepts a client you registered with it yourself, as Google's do, give the client's ID
+and secret under `oauth`:
 
 ```json
 {
@@ -71,67 +51,21 @@ agent like any other key:
 }
 ```
 
-X Code signs in to such servers itself through its MCP gateway, and every agent that gets your
-servers reaches them through X Code, which keeps the sign-in out of the agent's config. If an agent
-was already signed in to a server you added here, sign in once more in X Code. To leave sign-in to
-an agent, keep the server in that agent's own config instead.
-
-The gateway also starts your X Code command servers on demand, for every agent that gets them. The
-first session starts the server and saves the tool list the agent receives. Later sessions in the same project,
-including other worktrees, see those tools immediately and start the server on first use.
-Changing the server or its environment can require a new list. Servers that return a list
-in multiple pages start with every session because the next page can depend on that process.
-
-After 15 minutes, or longer if the server requests it, the next session that uses the server
-refreshes the list in the background. If the tool list is empty, more than four hours old,
-or the server reported a change and never sent a new list, the next session starts the server
-to get a new list. Each session has its own process, so the server can ask for consent again
-when it starts. If a connected server exits, the next call starts a new process. If startup
-fails, open the command palette and select **Restart agent session**, or start a new thread.
-
-A server stops soon after the agent that used it disconnects, or after about ten minutes if X Code
-can't tell, and starts again on the next call. Changing or switching off a server stops it in open sessions too;
-restart the agent session to use a changed one.
-An OpenCode 2 server set by URL starts command servers itself, with every session, and Codex starts
-them itself when an administrator manages its settings.
-
-Servers an agent loads from its own config start as that agent starts them; add one to X Code to
-start it on demand. Claude also handles startup for X Code's servers if an administrator manages MCP servers,
-your settings allow or deny specific servers, your project sets `env` in Claude settings, or launch
-flags change which servers or settings Claude loads.
-
-If a server must start right away, such as to watch files or open a port, edit it in Settings → Tools
-and turn on **Start with every session**. A server only one project uses has its
-own choice; select the project first.
-
-Set `"enabled": false` on a server to switch it off without removing it. X Code reserves
-`xcode`, `xcode-direct`, and `xcode_catalog` for its built-in servers.
-
-These servers come on top of the ones each agent loads from its own config, which X Code never
-edits. Claude, Codex, Grok Build, OpenCode and the ACP agents (such as Kiro and Antigravity) get
-them. An ACP agent that doesn't support URL servers gets only the command ones, plus the servers
-X Code signed in to through the MCP gateway. OpenCode 1.x gets
-them only when X Code starts the OpenCode server, not on one set by URL. Muse Code and Pi aren't
-supported yet.
-
 ## Skills
 
 `"disabledSkills": ["grill-me"]` hides those skills from agents on the environment. Use each skill's
 exact name. Only Claude, Codex and OpenCode apply it; other agents have no way to hide one skill, so they
-can still use it.
+can still use it. Agent sessions get the change when they next start.
 
 ## Per project
 
-Ask an agent to add a server for one project only, or to switch one off there. Select the project
-in **Settings → Tools** to see the servers it adds, edit or remove one, or sign in to or out of it. In the
-file, `projectSettingsOverrides`, keyed by project id, changes these for one project:
+`projectSettingsOverrides`, keyed by project id, changes these for one project:
 
 ```json
 {
   "projectSettingsOverrides": {
     "<project id>": {
       "mcpServers": {
-        "linear": { "enabled": false },
         "tracker": { "command": "tracker-mcp" }
       },
       "disabledSkills": { "grill-me": false, "prepare-pr": true }
@@ -140,7 +74,5 @@ file, `projectSettingsOverrides`, keyed by project id, changes these for one pro
 }
 ```
 
-A server with a command or URL is added to the project, replacing an environment server of the same
-name. One with only `"enabled"` switches an environment server off or on for the project. Under
-`disabledSkills`, `true` hides a skill in the project and `false` brings back one the environment
-hides.
+A server listed here moves into the project's own servers in Resources. Under `disabledSkills`, `true`
+hides a skill in the project and `false` brings back one the environment hides.

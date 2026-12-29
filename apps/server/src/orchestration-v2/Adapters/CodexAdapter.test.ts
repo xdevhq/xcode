@@ -1932,10 +1932,9 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
       }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
   );
 
-  it.effect("adds session MCP servers, stdio thread ids, user MCP servers and skill switches", () =>
+  it.effect("adds session MCP servers, stdio thread ids and the switches from settings", () =>
     Effect.gen(function* () {
       const scenario = "launch-mcp-servers";
-      let relayed: ReadonlyArray<string> | undefined;
       yield* (yield* McpHarnessSessions.McpHarnessSessions).set({
         environmentId: EnvironmentId.make("environment-codex-mcp"),
         threadId: ThreadId.make(`thread-${scenario}`),
@@ -1944,69 +1943,7 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
         endpoint: "http://127.0.0.1:43123/mcp",
         authorizationHeader: "Bearer secret-codex-token",
         browserToolsAvailable: true,
-        relayCommands: (session) =>
-          Effect.sync(() => {
-            relayed ??= session.tools?.servers.flatMap(({ name, transport, eager }) =>
-              transport.type === "stdio" && !eager ? [name] : [],
-            );
-            return session;
-          }),
         tools: {
-          servers: [
-            {
-              name: "shared",
-              transport: {
-                type: "stdio",
-                command: "node",
-                args: ["shared.js"],
-                env: [
-                  { name: "SOURCE", value: "pilot", sensitive: false },
-                  { name: "XCODEAPP_THREAD_ID", value: "stale", sensitive: false },
-                ],
-              },
-            },
-            {
-              name: "managed",
-              transport: { type: "stdio", command: "node", args: [], env: [] },
-            },
-            {
-              name: "devtools",
-              transport: {
-                type: "stdio",
-                command: "C:\\Program Files\\nodejs\\npx.cmd",
-                args: ["chrome-devtools-mcp@latest"],
-                env: [],
-              },
-            },
-            {
-              name: "remote",
-              transport: { type: "stdio", command: "node", args: [], env: [] },
-            },
-            {
-              name: "switched",
-              transport: { type: "http", url: "https://example.com/mcp", headers: [] },
-            },
-            {
-              name: "linear",
-              transport: {
-                type: "http",
-                url: "https://mcp.linear.app/mcp",
-                headers: [{ name: "Authorization", value: "Bearer lin", sensitive: true }],
-              },
-            },
-            {
-              name: "gmail",
-              transport: {
-                type: "http",
-                url: "https://gmailmcp.googleapis.com/mcp/v1",
-                headers: [],
-                oauth: {
-                  clientId: "client-id",
-                  clientSecret: { value: "client-secret", sensitive: true },
-                },
-              },
-            },
-          ],
           disabledSkills: ["grill-me"],
           disabledAgentMcpServers: ["absent", "dotted.name", "remote"],
           fingerprint: "a",
@@ -2031,8 +1968,6 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
                         args: ["./gateway.mjs", "--package", "@playwright/mcp@latest"],
                       },
                       wrapped: { command: "npx", args: ["-p", "@playwright/mcp", "gateway"] },
-                      shared: { command: "node" },
-                      switched: { command: "node" },
                       remote: { url: "https://example.com/mcp" },
                       "dotted.name": { command: "node" },
                     },
@@ -2055,12 +1990,6 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
       assert.notProperty(config, "mcp_servers.playwright.env.XCODEAPP_THREAD_ID");
       const playwrightLimit = Number(config["mcp_servers.playwright.startup_timeout_sec"]);
       assert.isTrue(playwrightLimit > 60 && playwrightLimit < 61);
-      const devtools = config["mcp_servers.devtools"] as {
-        readonly env: unknown;
-        readonly startup_timeout_sec: number;
-      };
-      assert.deepEqual(devtools.env, { XCODEAPP_MCP_SERVER: "1" });
-      assert.isTrue(devtools.startup_timeout_sec > 30 && devtools.startup_timeout_sec < 31);
       // Threads with the same limit could share a browser. A string hash gave these two the same.
       for (const id of [
         "b6b85e5f-d5c3-4f34-94c3-0d77bfc71c33",
@@ -2075,35 +2004,7 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
           return config["mcp_servers.playwright.startup_timeout_sec"];
         });
       assert.equal(new Set(limits).size, 3);
-      assert.deepEqual(config["mcp_servers.shared"], {
-        command: "node",
-        args: ["shared.js"],
-        env: {
-          SOURCE: "pilot",
-          XCODEAPP_THREAD_ID: `thread-${scenario}`,
-          XCODEAPP_MCP_SERVER: "1",
-        },
-      });
-      assert.deepEqual(config["mcp_servers.managed"], {
-        command: "node",
-        args: [],
-        env: { XCODEAPP_THREAD_ID: `thread-${scenario}`, XCODEAPP_MCP_SERVER: "1" },
-      });
-      // Codex merges entries of one name and refuses a command with a URL, so its own one stays.
-      assert.notProperty(config, "mcp_servers.switched");
-      assert.notProperty(config, "mcp_servers.remote");
-      // A command it already has under that name stays a command, not a relay address.
-      assert.deepEqual(relayed, ["managed", "devtools"]);
       assert.equal(config["mcp_servers.remote.enabled"], false);
-      assert.deepEqual(config["mcp_servers.linear"], {
-        url: "https://mcp.linear.app/mcp",
-        http_headers: { Authorization: "Bearer lin" },
-      });
-      assert.deepEqual(config["mcp_servers.gmail"], {
-        url: "https://gmailmcp.googleapis.com/mcp/v1",
-        http_headers: {},
-        oauth: { client_id: "client-id", client_secret: "client-secret" },
-      });
       assert.isUndefined(config.mcp_servers);
       assert.deepEqual(config.skills, { config: [{ name: "grill-me", enabled: false }] });
       assert.deepEqual(config["mcp_servers.xcode"], {

@@ -6,6 +6,7 @@ import * as Stream from "effect/Stream";
 import { HttpRouter, HttpServerResponse } from "effect/http";
 import { layer } from "./McpCatalogGatewayHttpServer.ts";
 import { McpCatalogGateway } from "./McpCatalogGateway.ts";
+import { ServerSettingsService } from "../serverSettings.ts";
 import { McpSessionRegistry } from "./McpSessionRegistry.ts";
 import type { McpThreadInvocationScope } from "./McpInvocationContext.ts";
 
@@ -48,6 +49,7 @@ it.effect("a catalog URL is not authority and builtin /mcp routing coexists", ()
             ),
         }),
       ),
+      Layer.provideMerge(ServerSettingsService.layerTest()),
     );
     const web = yield* Effect.acquireRelease(
       Effect.sync(() => HttpRouter.toWebHandler(routes, { disableLogger: true })),
@@ -78,5 +80,75 @@ it.effect("a catalog URL is not authority and builtin /mcp routing coexists", ()
     );
     const builtin = yield* request("/mcp", undefined, "GET");
     expect(yield* Effect.promise(() => builtin.text())).toBe("builtin");
+  }),
+);
+
+it.effect("unwraps the literal quotes Antigravity puts around argument names", () =>
+  Effect.gen(function* () {
+    const received: Array<unknown> = [];
+    const scopeOf = (instance: string): McpThreadInvocationScope => ({
+      environmentId: EnvironmentId.make("env"),
+      requestNamespace: instance,
+      thread: {
+        threadId: ThreadId.make("thread"),
+        harnessSessionId: "issued",
+        harnessInstanceId: HarnessInstanceId.make(instance),
+      },
+      client: undefined,
+      capabilities: new Set(),
+      issuedAt: 0,
+    });
+    const routes = layer.pipe(
+      Layer.provideMerge(
+        Layer.mock(McpSessionRegistry)({ resolve: (token) => Effect.succeed(scopeOf(token)) }),
+      ),
+      Layer.provideMerge(
+        Layer.mock(McpCatalogGateway)({
+          onFailuresChanged: () => () => undefined,
+          onToolsListed: () => () => undefined,
+          onSignInRefused: () => () => undefined,
+          isListening: () => false,
+          notices: () => Stream.empty,
+          handle: (_identity, _path, request) =>
+            Effect.promise(async () => {
+              received.push(
+                ((await request.json()) as { params: { arguments: unknown } }).params.arguments,
+              );
+              return new Response("{}", { status: 200 });
+            }),
+        }),
+      ),
+      Layer.provideMerge(ServerSettingsService.layerTest()),
+    );
+    const web = yield* Effect.acquireRelease(
+      Effect.sync(() => HttpRouter.toWebHandler(routes, { disableLogger: true })),
+      (value) => Effect.promise(() => value.dispose()),
+    );
+    // Declared properties arrive clean, free-form names do not. A name that really has quotes
+    // arrives wrapped once more; names that would collide and string values stay as sent.
+    const sent = {
+      data: { '"mAP50@0.25"': 3.7, '"\\"q\\""': [{ a: 1, '"a"': '"v"' }] },
+    };
+    for (const token of ["antigravity", "codex"]) {
+      yield* Effect.promise(() =>
+        web.handler(
+          new Request("http://localhost/mcp/catalog/issued", {
+            method: "POST",
+            headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+            body: JSON.stringify({
+              jsonrpc: "2.0",
+              id: 1,
+              method: "tools/call",
+              params: { name: "metrics__record", arguments: sent },
+            }),
+          }),
+        ),
+      );
+    }
+    expect(received).toEqual([
+      { data: { "mAP50@0.25": 3.7, '"q"': [{ a: 1, '"a"': '"v"' }] } },
+      // Other agents' names are their own.
+      sent,
+    ]);
   }),
 );

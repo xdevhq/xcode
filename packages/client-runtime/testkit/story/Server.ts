@@ -31,7 +31,7 @@ import * as Schema from "effect/Schema";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { vi } from "vite-plus/test";
 import { EnvironmentRpcSubscriptionObserver } from "../../src/rpc/client.ts";
-import { bumpMcpGatewayRevision } from "../../src/state/mcpGatewayRevision.ts";
+import { bumpMcpServersRevision } from "../../src/state/mcpServersRevision.ts";
 import { runAtomCommand } from "../../src/state/runtime.ts";
 import { refreshUsage } from "../../src/state/usage.ts";
 import * as EnvironmentServers from "../../src/state/environmentServers.ts";
@@ -88,8 +88,6 @@ type UpdateLossMode = "cancel" | "no_progress" | "server_error" | "interrupt" | 
 
 type ServerQueryKey =
   | "liveHostResources"
-  | "toolsList"
-  | "mcpGatewayServers"
   | "mcpServerIcons"
   | "resourceTelemetryHistory"
   | "processResourceHistory"
@@ -97,7 +95,7 @@ type ServerQueryKey =
   | "updateOutcome"
   | "legacyThreadMigration";
 
-type ServerCommandKey = "refreshHarnesses" | "mcpGatewaySignInComplete" | "refreshUsageRates";
+type ServerCommandKey = "refreshHarnesses" | "refreshUsageRates";
 
 type ServerQueryInput<K extends ServerQueryKey> = Parameters<ServerAtoms[K]>[0]["input"];
 type ServerQueryValue<K extends ServerQueryKey> =
@@ -659,9 +657,9 @@ export const Server = {
     });
   },
 
-  bumpMcpGatewayRevision(host: HostRef): StoryStep {
-    return doStep(`bump MCP gateway revision on ${host.environmentId}`, (state) => {
-      bumpMcpGatewayRevision(booted(state).registry, host.environmentId);
+  bumpMcpServersRevision(host: HostRef): StoryStep {
+    return doStep(`bump MCP servers revision on ${host.environmentId}`, (state) => {
+      bumpMcpServersRevision(booted(state).registry, host.environmentId);
     });
   },
 

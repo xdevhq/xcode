@@ -64,7 +64,7 @@ export function McpServersNotMoved(props: {
   return (
     <ListSection
       title={gt`Couldn't be moved here`}
-      footer={gt`These MCP servers are still in settings.json. X Code moves each one once you fix it.`}
+      footer={gt`These MCP servers are still in settings.json, so agents don't get them. X Code moves each one once you fix it.`}
     >
       {rows.map((row) => (
         <ListRowLayout

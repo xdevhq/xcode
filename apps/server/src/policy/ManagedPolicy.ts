@@ -84,9 +84,11 @@ const withRetiredSettings = (document: ManagedPolicyDocument): ManagedPolicyDocu
   const {
     linkedEnvironmentsEnabled: links,
     simlockDeviceHostsEnabled: simlock,
+    // Nothing follows it any more; see docs/user/managed-policy.md.
+    mcpGatewayEnabled: gateway,
     ...settings
   } = document.settings ?? {};
-  if (links === undefined && simlock === undefined) return document;
+  if (links === undefined && simlock === undefined && gateway === undefined) return document;
   const lockedOff = (entry: typeof links) => entry?.locked === true && entry.value === false;
   const limits = {
     ...(lockedOff(links) ? { linkedEnvironments: false } : {}),
@@ -166,7 +168,6 @@ function summarizeLimits(
     previewTunnel,
     worktreeLayoutCommands,
     linkedEnvironments,
-    mcpGateway,
     harnesses,
     updates,
   } = document.limits ?? {};
@@ -179,7 +180,6 @@ function summarizeLimits(
     ...(previewTunnel === undefined ? {} : { previewTunnel }),
     ...(worktreeLayoutCommands === undefined ? {} : { worktreeLayoutCommands }),
     ...(linkedEnvironments === undefined ? {} : { linkedEnvironments }),
-    ...(mcpGateway === undefined ? {} : { mcpGateway }),
     ...(harnesses?.allowedDrivers === undefined && Object.keys(lockedInstanceFields).length === 0
       ? {}
       : {

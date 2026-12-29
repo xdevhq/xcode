@@ -1,108 +1,26 @@
-import {
-  DEFAULT_SERVER_SETTINGS,
-  ProjectId,
-  HarnessInstanceId,
-  type ServerHarness,
-  type ServerSettings,
-} from "@xcode/contracts";
-import { isAgentMcpServerOff } from "@xcode/shared/agentTools";
+import { DEFAULT_SERVER_SETTINGS, ProjectId, type ServerSettings } from "@xcode/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { listAgentTools, resolveAgentTools } from "./resolveAgentTools.ts";
+import { resolveAgentTools } from "./resolveAgentTools.ts";
 
 const projectId = ProjectId.make("project-a");
-const claude = HarnessInstanceId.make("claudeAgent");
-const codex = HarnessInstanceId.make("codex");
-
-const skill = (name: string, enabled = true) => ({ name, path: `/skills/${name}`, enabled });
-const harness = (
-  instanceId: HarnessInstanceId,
-  skills: ReturnType<typeof skill>[],
-): ServerHarness => ({ instanceId, skills }) as unknown as ServerHarness;
-
-const settings = {
-  ...DEFAULT_SERVER_SETTINGS,
-  mcpServers: {
-    github: {
-      enabled: false,
-      transport: { type: "http", url: "https://api.example.com/mcp", headers: [] },
-    },
-    docs: {
-      enabled: true,
-      transport: { type: "stdio", command: "node", args: ["docs.mjs"], env: [] },
-    },
-  },
-  disabledSkills: ["grill-me"],
-  projectSettingsOverrides: {
-    [projectId]: {
-      mcpServers: {
-        tracker: {
-          enabled: true,
-          transport: { type: "stdio", command: "tracker-mcp", args: [], env: [] },
-        },
-      },
-    },
-  },
-} satisfies ServerSettings;
-
-describe("listAgentTools", () => {
-  it("shows the thread's switches next to what settings give", () => {
-    const overrides = { mcpServers: { github: true, docs: false }, skills: { "grill-me": true } };
-    const listed = listAgentTools({
-      settings,
-      projectId,
-      overrides,
-      harnesses: [
-        harness(claude, [skill("grill-me"), skill("Review"), skill("off-in-harness", false)]),
-        harness(codex, [skill("review")]),
-      ],
-    });
-
-    expect(listed.mcpServers).toEqual([
-      {
-        name: "docs",
-        summary: "node docs.mjs",
-        definedBy: "settings",
-        settingsEnabled: true,
-        enabled: false,
-      },
-      {
-        name: "github",
-        summary: "https://api.example.com/mcp",
-        definedBy: "settings",
-        settingsEnabled: false,
-        enabled: true,
-      },
-      {
-        name: "tracker",
-        summary: "tracker-mcp",
-        definedBy: "project",
-        settingsEnabled: true,
-        enabled: true,
-      },
-    ]);
-    // Skills are one row per name across providers; one a provider turned off is not offered.
-    expect(listed.skills).toEqual([
-      { name: "grill-me", harnesses: [claude], settingsEnabled: false, enabled: true },
-      { name: "Review", harnesses: [claude, codex], settingsEnabled: true, enabled: true },
-    ]);
-    // Sessions get the same answer the list shows.
-    expect(
-      resolveAgentTools(settings, projectId, overrides).servers.map((server) => server.name),
-    ).toEqual(["github", "tracker"]);
-  });
-});
 
 describe("resolveAgentTools", () => {
-  it("turns off only the agents' own servers, never one X gives them", () => {
-    const off = { ...settings, disabledAgentMcpServers: ["figma", "docs", "tracker", "figma"] };
-    const tools = resolveAgentTools(off, projectId);
-    expect(tools.disabledAgentMcpServers).toEqual(["figma"]);
-    expect(tools.servers.map((server) => server.name)).toEqual(["docs", "tracker"]);
-    // The notice and every project agree: a name X defines in a project is never "turned off".
-    expect(resolveAgentTools(off, null).disabledAgentMcpServers).toEqual(["figma"]);
-    expect(["figma", "docs", "tracker"].filter((name) => isAgentMcpServerOff(off, name))).toEqual([
-      "figma",
-    ]);
+  it("leaves out a project's skills, except where the thread switched one, and agents' servers turned off", () => {
+    const settings = {
+      ...DEFAULT_SERVER_SETTINGS,
+      disabledSkills: ["grill-me", "prepare-pr"],
+      disabledAgentMcpServers: ["figma", "docs", "figma"],
+      projectSettingsOverrides: { [projectId]: { disabledSkills: { "prepare-pr": false } } },
+    } satisfies ServerSettings;
+
+    const tools = resolveAgentTools(settings, projectId, {
+      skills: { "Grill-Me": true, review: false },
+    });
+    expect(tools.disabledSkills).toEqual(["review"]);
+    expect(tools.disabledAgentMcpServers).toEqual(["docs", "figma"]);
+    expect(resolveAgentTools(settings, null).disabledSkills).toEqual(["grill-me", "prepare-pr"]);
+    expect(tools.fingerprint).not.toBe(resolveAgentTools(settings, projectId).fingerprint);
+    expect(resolveAgentTools(DEFAULT_SERVER_SETTINGS, null).fingerprint).toBe("");
   });
 });

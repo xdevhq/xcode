@@ -1,6 +1,6 @@
 // X Code signs agents' MCP servers in itself and keeps the tokens in its secret store.
-// Only the MCP gateway reads them, to add them to the upstream request; they never reach
-// provider config, logs, transcripts or tool output.
+// Only X's own connections to the servers read them; they never reach provider config, logs,
+// transcripts or tool output.
 import type { McpServerId, ResolvedMcpServer } from "@xcode/contracts";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";

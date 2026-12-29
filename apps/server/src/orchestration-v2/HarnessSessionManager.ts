@@ -26,7 +26,6 @@ import {
   type HarnessThreadId,
   type OrchestrationV2InstructionSnapshot,
   type HarnessTurnId,
-  managedCapabilityDenial,
   type ThreadPullRequestWatch,
 } from "@xcode/contracts";
 import * as Cause from "effect/Cause";
@@ -63,23 +62,12 @@ import * as HarnessInstallationGate from "../harness/HarnessInstallationGate.ts"
 import * as PortScanner from "../preview/PortScanner.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as McpHarnessSessions from "@xcode/harness-core/server/McpHarnessSessions";
-import {
-  EMPTY_MCP_HARNESS_SESSION_TOOLS,
-  type McpHarnessSessionConfig,
-  type McpHarnessSessionTools,
-} from "@xcode/harness-core/server/mcpSession";
+import { EMPTY_MCP_HARNESS_SESSION_TOOLS } from "@xcode/harness-core/server/mcpSession";
 import * as HostProcess from "@xcode/shared/HostProcess";
-import * as McpGateway from "../mcp/McpGateway.ts";
 import { agentTools, resolveAgentTools } from "../mcp/resolveAgentTools.ts";
-import {
-  makeReadVariables,
-  environmentReferenceNames,
-  expandEnvironmentReferences,
-} from "../mcp/mcpEnvironmentReferences.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as McpSessionRegistry from "../mcp/McpSessionRegistry.ts";
 import { McpCatalogApplicationService } from "../mcp/McpCatalogApplicationService.ts";
-import { McpCatalogService } from "../mcp/McpCatalogService.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
 import * as EventSink from "./EventSink.ts";
 import {
@@ -105,7 +93,6 @@ import * as ThreadViewers from "./ThreadViewers.ts";
 import * as NodeUtil from "node:util";
 import { isUnreachableFolder } from "../workspace/WorkspacePaths.ts";
 import { isNetworkPath } from "@xcode/shared/path";
-import * as CommandRelay from "../mcp/CommandRelay.ts";
 import { threadPullRequestsOf } from "../sourceControl/threadPullRequests.ts";
 import * as AgentPullRequestEnds from "./AgentPullRequestEnds.ts";
 import { pullRequestWatchWillWake } from "./pullRequestWatch.ts";
@@ -573,33 +560,10 @@ export const layerWithOptions = (
       const mcpSessionRegistry = yield* McpSessionRegistry.McpSessionRegistry;
       const mcpSessions = yield* McpHarnessSessions.McpHarnessSessions;
       const mcpCatalogApplications = yield* Effect.serviceOption(McpCatalogApplicationService);
-      const mcpCatalog = yield* Effect.serviceOption(McpCatalogService);
-      /** A policy's servers stay in settings too, where a session must not find them a second time. */
-      const policyServersInResources = Option.isNone(mcpCatalog)
-        ? Effect.succeed(new Set<string>())
-        : mcpCatalog.value.managedServers().pipe(
-            Effect.map((servers) => new Set<string>(servers.map(({ name }) => name))),
-            Effect.orElseSucceed(() => new Set<string>()),
-          );
       const agentPullRequestEnds = yield* AgentPullRequestEnds.AgentPullRequestEnds;
       /** Unreadable settings must preserve explicit browser-access opt-outs. */
       const serverSettings = yield* Effect.serviceOption(ServerSettings.ServerSettingsService);
       const projectService = yield* Effect.serviceOption(ProjectService.ProjectService);
-      const readVariables = yield* makeReadVariables;
-      const withEnvironmentReferences = Effect.fn(
-        "HarnessSessionManagerV2.withEnvironmentReferences",
-      )(function* (threadId: ThreadId, tools: McpHarnessSessionTools) {
-        const names = environmentReferenceNames(tools.servers);
-        if (names.length === 0) return tools;
-        const expanded = expandEnvironmentReferences(tools.servers, yield* readVariables(names));
-        if (expanded.missing.length > 0) {
-          yield* Effect.logWarning("Left out MCP servers whose environment variables aren't set.", {
-            threadId,
-            missing: expanded.missing,
-          });
-        }
-        return agentTools(expanded.servers, tools.disabledSkills, tools.disabledAgentMcpServers);
-      });
       const eventSink = yield* EventSink.EventSinkV2;
       const commandOutput = yield* CommandOutputHub.CommandOutputHub;
       const promptSuggestionStore = yield* SubscriptionRef.make<
@@ -643,26 +607,11 @@ export const layerWithOptions = (
             Effect.map((settings) => settings.agentFeedback.mode),
             Effect.orElseSucceed(() => "off" as const),
           );
-      const mcpProjectFor = (settings: ServerSettingsValue, thread: OrchestrationV2AppThread) => ({
-        id: thread.projectId,
-        servers: new Set(
-          Object.entries(
-            settings.projectSettingsOverrides[thread.projectId]?.mcpServers ?? {},
-          ).flatMap(([name, config]) => (config.transport ? [name] : [])),
-        ),
-        toolOverrides: thread.toolOverrides,
-      });
-      const mcpGatewayAllowed =
-        Option.isSome(serverSettings) &&
-        managedCapabilityDenial(serverSettings.value.managedPolicy, "mcpGateway") === undefined;
-      const gatewayEnabledIn = (settings: ServerSettingsValue) =>
-        mcpGatewayAllowed && settings.mcpGatewayEnabled;
       const agentAccessSettings = Effect.fn("HarnessSessionManagerV2.agentAccessSettings")(
         function* (threadId: ThreadId) {
           if (Option.isNone(serverSettings))
             return {
-              mcpProject: undefined,
-              mcpGatewayEnabled: false,
+              projectId: undefined,
               browser: true,
               device: false,
               tools: EMPTY_MCP_HARNESS_SESSION_TOOLS,
@@ -673,14 +622,8 @@ export const layerWithOptions = (
             settingsRead = settings;
             const thread = yield* projectionStore.getThread(threadId);
             const mcp = {
-              mcpProject: mcpProjectFor(settings, thread),
-              mcpGatewayEnabled: gatewayEnabledIn(settings),
-              tools: resolveAgentTools(
-                settings,
-                thread.projectId,
-                thread.toolOverrides,
-                yield* policyServersInResources,
-              ),
+              projectId: thread.projectId,
+              tools: resolveAgentTools(settings, thread.projectId, thread.toolOverrides),
             };
             const entries = Object.values(settings.projectSettingsOverrides);
             const browserOverridden = entries.some(
@@ -714,11 +657,11 @@ export const layerWithOptions = (
             Effect.catch((cause) =>
               Effect.gen(function* () {
                 yield* Effect.logWarning(
-                  "Could not resolve agent access; withholding browser, device and user MCP servers.",
+                  "Could not resolve agent access; withholding browser and device.",
                   { threadId, cause },
                 );
-                // Servers can be withheld, but skills and the agent's own servers belong to the
-                // provider: every one still known to be off stays off.
+                // Skills and the agent's own servers belong to the provider: every one still known
+                // to be off stays off.
                 const lastTools = (yield* mcpSessions.read(threadId))?.tools;
                 const lastKnown = lastTools?.disabledSkills ?? [];
                 // The agent's own servers turned off don't depend on the project or thread.
@@ -737,9 +680,8 @@ export const layerWithOptions = (
                 return {
                   browser: false,
                   device: false,
-                  mcpProject: undefined,
-                  mcpGatewayEnabled: settingsRead !== undefined && gatewayEnabledIn(settingsRead),
-                  tools: agentTools([], [...lastKnown, ...threadOff], serversOff),
+                  projectId: undefined,
+                  tools: agentTools([...lastKnown, ...threadOff], serversOff),
                 };
               }),
             ),
@@ -859,70 +801,7 @@ export const layerWithOptions = (
       };
       const isMcpCredentialReserved = (threadId: ThreadId, mcpCredentialId: string) =>
         (mcpCredentialReservations.get(mcpReservationKey(threadId, mcpCredentialId)) ?? 0) > 0;
-      const mcpGateway = yield* Effect.serviceOption(McpGateway.McpGateway);
-      const commandRelay = yield* Effect.serviceOption(CommandRelay.CommandRelay);
-      // Take the switch and the servers from one snapshot. A failed second read must never
-      // send a configured OAuth client secret directly to the harness.
-      const routeThroughGateway = Effect.fn("HarnessSessionManagerV2.routeThroughGateway")(
-        function* (
-          credential: McpHarnessSessionConfig,
-          tools: McpHarnessSessionTools,
-          enabled: boolean,
-        ) {
-          if (Option.isNone(mcpGateway)) return tools;
-          return yield* mcpGateway.value.route({
-            enabled,
-            harnessInstanceId: credential.harnessInstanceId,
-            threadId: credential.threadId,
-            credentialId: credential.harnessSessionId,
-            endpoint: credential.endpoint,
-            authorizationHeader: credential.authorizationHeader,
-            tools,
-          });
-        },
-      );
       const mcpPrepareLock = yield* KeyedLock.make<ThreadId>();
-      const gatewayHooks = (threadId: ThreadId, fingerprint: string | undefined) => {
-        if (Option.isNone(mcpGateway)) return {};
-        const refreshGatewayTools = Effect.fn("HarnessSessionManagerV2.refreshGatewayTools")(
-          function* (
-            thread: OrchestrationV2AppThread,
-          ): Effect.fn.Return<McpHarnessSessionConfig | undefined> {
-            const session = yield* mcpSessions.read(threadId);
-            if (!session || Option.isNone(serverSettings)) return session;
-            const settings = yield* serverSettings.value.getSettings.pipe(
-              Effect.orElseSucceed(() => undefined),
-            );
-            if (settings === undefined || !gatewayEnabledIn(settings)) return session;
-            const configured = resolveAgentTools(
-              settings,
-              thread.projectId,
-              thread.toolOverrides,
-              yield* policyServersInResources,
-            );
-            // Compare before shell expansion and OAuth routing so unchanged turns do neither.
-            if (configured.fingerprint === fingerprint) return session;
-            const tools = yield* withEnvironmentReferences(threadId, configured);
-            const updated = {
-              ...session,
-              mcpProject: mcpProjectFor(settings, thread),
-              ...gatewayHooks(threadId, configured.fingerprint),
-              tools: yield* routeThroughGateway(session, tools, true),
-            };
-            yield* mcpSessions.set(updated);
-            return updated;
-          },
-          (effect) => mcpPrepareLock.withLock(threadId, effect),
-        );
-        return {
-          gatewaySignInRequired: (server: string) =>
-            mcpGateway.value.signInRequired(threadId, server),
-          refreshGatewayTools,
-          ...(fingerprint !== undefined && Option.isSome(commandRelay)
-            ? { relayCommands: commandRelay.value.relay }
-            : {}),
-        };
-      };
       /** Serialize prepares per thread so concurrent rotations cannot revoke each other's credentials. */
       const prepareMcpSession = (
         threadId: ThreadId,
@@ -934,15 +813,11 @@ export const layerWithOptions = (
           Effect.gen(function* () {
             // Live providers build MCP clients once; reuse credentials across workspace handoffs.
             const {
-              mcpProject,
-              mcpGatewayEnabled,
+              projectId,
               browser: browserToolsAvailable,
               device: deviceToolsAvailable,
-              tools: configured,
+              tools,
             } = yield* agentAccessSettings(threadId);
-            // Switching the gateway on must route even an unchanged server list.
-            const routedFingerprint = mcpGatewayEnabled ? configured.fingerprint : undefined;
-            const tools = yield* withEnvironmentReferences(threadId, configured);
             const capabilities = new Set<import("../mcp/McpInvocationContext.ts").McpCapability>([
               "orchestration",
               "worktree",
@@ -998,42 +873,15 @@ export const layerWithOptions = (
                 // A credential issued while the lineage read failed is replaced once it works.
                 (resolved.thread.subagent === true) === subagent
               ) {
-                // The credential stays; the user's tools are re-read on
-                // every prepare so a reopened process picks up an edit. Routing reads the
-                // secret store, so an interruption before the caller gets the credential
-                // releases the reservation, as during resolution.
-                yield* Effect.gen(function* () {
-                  yield* mcpSessions.set({
-                    ...existing,
-                    mcpProject,
-                    ...gatewayHooks(threadId, routedFingerprint),
-                    tools: yield* routeThroughGateway(existing, tools, mcpGatewayEnabled),
-                  });
-                }).pipe(
-                  Effect.onInterrupt(() =>
-                    Effect.sync(() =>
-                      dropMcpCredentialReservation(threadId, existing.harnessSessionId),
-                    ),
-                  ),
-                );
+                // The credential stays; what the user turned off is re-read on every prepare, so a
+                // reopened process picks up an edit.
+                yield* mcpSessions.set({ ...existing, projectId, tools });
                 return { mcpCredentialId: existing.harnessSessionId, issued: false };
               }
               dropMcpCredentialReservation(threadId, existing.harnessSessionId);
             }
-            // The old bearer's gateway routes end with it, before routing the new one can be
-            // interrupted, so its open relays don't outlive the revocation.
             // A fresh native runtime keeps the old bearer until the replacement session is open.
-            if (!freshNativeRuntime)
-              yield* mcpSessionRegistry
-                .revokeThread(threadId)
-                .pipe(
-                  Effect.andThen(
-                    Option.isSome(mcpGateway)
-                      ? mcpGateway.value.forgetThread(threadId)
-                      : Effect.void,
-                  ),
-                  Effect.uninterruptible,
-                );
+            if (!freshNativeRuntime) yield* mcpSessionRegistry.revokeThread(threadId);
             const credential = yield* mcpSessionRegistry.issue({
               threadId,
               harnessInstanceId,
@@ -1044,9 +892,8 @@ export const layerWithOptions = (
             yield* mcpSessions.set({
               ...credential.config,
               subagent,
-              mcpProject,
-              ...gatewayHooks(threadId, routedFingerprint),
-              tools: yield* routeThroughGateway(credential.config, tools, mcpGatewayEnabled),
+              projectId,
+              tools,
               hasPendingWake: Effect.gen(function* () {
                 // Before the watches: a command gone from here has already ended its watch.
                 const agentEnds = [
@@ -1102,26 +949,14 @@ export const layerWithOptions = (
             return { mcpCredentialId: credential.config.harnessSessionId, issued: true };
           }),
         );
-      const revokeMcpCredential = (mcpCredentialId: string) =>
-        mcpSessionRegistry
-          .revokeHarnessSession(mcpCredentialId)
-          .pipe(
-            Effect.tap(() =>
-              Option.isSome(mcpGateway)
-                ? mcpGateway.value.revokeCredential(mcpCredentialId)
-                : Effect.void,
-            ),
-          );
+      const revokeMcpCredential = mcpSessionRegistry.revokeHarnessSession;
       const clearMcpSession = (threadId: ThreadId, mcpCredentialId?: string) =>
         mcpCredentialId === undefined
           ? mcpPrepareLock.withLock(
               threadId,
-              mcpSessionRegistry.revokeThread(threadId).pipe(
-                Effect.tap(() => mcpSessions.clear(threadId)),
-                Effect.tap(() =>
-                  Option.isSome(mcpGateway) ? mcpGateway.value.forgetThread(threadId) : Effect.void,
-                ),
-              ),
+              mcpSessionRegistry
+                .revokeThread(threadId)
+                .pipe(Effect.tap(() => mcpSessions.clear(threadId))),
             )
           : revokeMcpCredential(mcpCredentialId).pipe(
               Effect.tap(() =>
@@ -2658,25 +2493,21 @@ export const layerWithOptions = (
               }
               if (prepared.mcpCredentialId !== undefined) {
                 const mcpCredentialId = prepared.mcpCredentialId;
-                const recorded = yield* Ref.modify(sessions, (current) => {
+                yield* Ref.update(sessions, (current) => {
                   const key = sessionKey(input.harnessSessionId);
                   const entry = current.get(key);
                   if (
                     entry?.runtime !== attached.runtime ||
                     !entry.attachedThreadIds.has(input.threadId)
                   ) {
-                    return [false, current] as const;
+                    return current;
                   }
                   const mcpCredentialIdByThread = new Map(entry.mcpCredentialIdByThread);
                   mcpCredentialIdByThread.set(input.threadId, mcpCredentialId);
                   const updated = new Map(current);
                   updated.set(key, { ...entry, mcpCredentialIdByThread });
-                  return [true, updated] as const;
+                  return updated;
                 });
-                // Detached while preparing: its detach found no credential to end, so this does.
-                if (!recorded && Option.isSome(mcpGateway)) {
-                  yield* mcpGateway.value.revokeCredential(mcpCredentialId);
-                }
               }
               const entry = (yield* Ref.get(sessions)).get(sessionKey(input.harnessSessionId));
               if (entry?.runtime !== attached.runtime)
@@ -2730,12 +2561,7 @@ export const layerWithOptions = (
                               );
                             if (heldElsewhere) return Effect.void;
                             if (issued) return clearMcpSession(input.threadId, mcpCredentialId);
-                            // A reused credential stays for the processes holding it, but the
-                            // gateway route this attempt restored ends: the harness kept running
-                            // could otherwise reach upstream servers for a thread it no longer has.
-                            return mcpCredentialId !== undefined && Option.isSome(mcpGateway)
-                              ? mcpGateway.value.revokeCredential(mcpCredentialId)
-                              : Effect.void;
+                            return Effect.void;
                           }),
                         );
                       }),
@@ -5005,18 +4831,6 @@ export const layerWithOptions = (
                 }),
               );
             }
-            // Detaching ends the gateway routes this attachment's credential holds, even when a
-            // shared provider keeps it. A detach of an attachment already gone touches nothing, so
-            // a replacement keeps its route. It runs with the removal, uninterruptibly, because a
-            // retry finds no attachment left to revoke.
-            const revokeDetached = (
-              result: Option.Option<{ readonly mcpCredentialId: string | undefined }>,
-            ) => {
-              const credential = Option.getOrUndefined(result)?.mcpCredentialId;
-              return Option.isSome(mcpGateway) && credential !== undefined
-                ? mcpGateway.value.revokeCredential(credential)
-                : Effect.void;
-            };
             const detachResult = yield* Ref.modify(sessions, (current) => {
               const entry = current.get(key);
               if (entry === undefined || !entry.attachedThreadIds.has(input.threadId)) {
@@ -5024,7 +4838,6 @@ export const layerWithOptions = (
                   Option.none<{
                     readonly entry: LiveSessionEntry;
                     readonly idleUnloadFibers: ReadonlyArray<Fiber.Fiber<void, never>>;
-                    readonly mcpCredentialId: string | undefined;
                   }>(),
                   current,
                 ] as const;
@@ -5059,26 +4872,14 @@ export const layerWithOptions = (
               };
               const updated = new Map(current);
               updated.set(key, updatedEntry);
-              const detachedCredential = entry.mcpCredentialIdByThread.get(input.threadId);
-              // A replacement sharing the credential keeps its routes, as in releaseEntry.
-              const heldElsewhere =
-                detachedCredential !== undefined &&
-                (isMcpCredentialReserved(input.threadId, detachedCredential) ||
-                  Array.from(updated.entries()).some(
-                    ([otherKey, other]) =>
-                      otherKey !== key &&
-                      (other.attachedThreadIds.has(input.threadId) ||
-                        other.mcpCredentialIdByThread.get(input.threadId) === detachedCredential),
-                  ));
               return [
                 Option.some({
                   entry: updatedEntry,
                   idleUnloadFibers,
-                  mcpCredentialId: heldElsewhere ? undefined : detachedCredential,
                 }),
                 updated,
               ] as const;
-            }).pipe(Effect.tap(revokeDetached), Effect.uninterruptible);
+            });
             if (Option.isSome(detachResult)) {
               yield* Effect.forEach(detachResult.value.idleUnloadFibers, cancelIdleFiber, {
                 discard: true,

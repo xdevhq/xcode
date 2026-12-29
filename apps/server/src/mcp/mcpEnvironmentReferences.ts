@@ -1,8 +1,4 @@
-import {
-  ENVIRONMENT_REFERENCE,
-  type McpServerVariable,
-  type ResolvedMcpServer,
-} from "@xcode/contracts";
+import { ENVIRONMENT_REFERENCE } from "@xcode/contracts";
 import * as HostProcess from "@xcode/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -53,80 +49,4 @@ export function expandReferences(text: string, lookup: VariableLookup) {
     },
   );
   return { value, missing: [...missing] };
-}
-
-const serverValues = (server: ResolvedMcpServer): ReadonlyArray<string> =>
-  server.transport.type === "stdio"
-    ? [
-        server.transport.command,
-        ...server.transport.args,
-        ...server.transport.env.map((v) => v.value),
-      ]
-    : [
-        server.transport.url,
-        ...server.transport.headers.map((v) => v.value),
-        ...(server.transport.oauth === undefined
-          ? []
-          : [server.transport.oauth.clientId, server.transport.oauth.clientSecret?.value ?? ""]),
-      ];
-
-/** The environment variables the servers name, each once. */
-export const environmentReferenceNames = (servers: ReadonlyArray<ResolvedMcpServer>) => [
-  ...new Set(servers.flatMap(serverValues).flatMap(referencedNames)),
-];
-
-/**
- * The servers with each reference replaced by its variable's value. A server naming a variable
- * that isn't set, with no default, is left out: it would start without its credential.
- */
-export function expandEnvironmentReferences(
-  servers: ReadonlyArray<ResolvedMcpServer>,
-  lookup: VariableLookup,
-): { readonly servers: ReadonlyArray<ResolvedMcpServer>; readonly missing: ReadonlyArray<string> } {
-  const missing: string[] = [];
-  const expanded = servers.flatMap((server): ReadonlyArray<ResolvedMcpServer> => {
-    const unset = new Set<string>();
-    const expand = (text: string) => {
-      const { value, missing } = expandReferences(text, lookup);
-      for (const name of missing) unset.add(name);
-      return value;
-    };
-    const variables = (list: ReadonlyArray<McpServerVariable>) =>
-      list.map((variable) => ({ ...variable, value: expand(variable.value) }));
-    const transport =
-      server.transport.type === "stdio"
-        ? {
-            ...server.transport,
-            command: expand(server.transport.command),
-            args: server.transport.args.map(expand),
-            env: variables(server.transport.env),
-          }
-        : {
-            ...server.transport,
-            url: expand(server.transport.url),
-            headers: variables(server.transport.headers),
-            ...(server.transport.oauth === undefined
-              ? {}
-              : {
-                  oauth: {
-                    ...server.transport.oauth,
-                    clientId: expand(server.transport.oauth.clientId),
-                    ...(server.transport.oauth.clientSecret === undefined
-                      ? {}
-                      : {
-                          clientSecret: {
-                            ...server.transport.oauth.clientSecret,
-                            value: expand(server.transport.oauth.clientSecret.value),
-                          },
-                        }),
-                  },
-                }),
-          };
-    if (unset.size > 0) {
-      missing.push(...[...unset].map((name) => `${server.name} ${name}`));
-      return [];
-    }
-    return [{ ...server, transport }];
-  });
-  return { servers: expanded, missing };
 }

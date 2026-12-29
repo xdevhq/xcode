@@ -19,17 +19,6 @@ export class McpSignInNotices extends Context.Service<
   McpSignInNotices,
   {
     /**
-     * Shows the thread a Sign in notice for a server Xcode holds no usable grant for. The agent's
-     * own client never sees the upstream, so only X can ask; once per run, and never for a
-     * server whose notice the user turned off. `requested` marks the sign-in that finishes a
-     * server an agent just added for the user, which always shows.
-     */
-    readonly announce: (
-      threadId: ThreadId,
-      server: string,
-      requested?: boolean,
-    ) => Effect.Effect<void>;
-    /**
      * Shows the thread a Sign in card for a server in Resources, unless the user turned that
      * server's off. A server that starts signed out shows once per thread, since the card stays
      * there and works; a call it `refused` shows again, once per run.
@@ -53,7 +42,7 @@ const make = Effect.gen(function* () {
     key: string,
     notice: Pick<
       Extract<OrchestrationV2TurnItem, { readonly type: "system_notice" }>,
-      "title" | "message" | "mcpSignIn" | "mcpCatalogSignIn"
+      "title" | "message" | "mcpCatalogSignIn"
     >,
   ) {
     const records = yield* projections.getThreadRecords(threadId, ["runs"], {
@@ -97,29 +86,12 @@ const make = Effect.gen(function* () {
   });
   const reported = (threadId: ThreadId, server: string) =>
     Effect.catch((cause: unknown) =>
-      Effect.logWarning("mcp-gateway.sign-in-notice-failed", {
+      Effect.logWarning("mcp-sign-in.notice-failed", {
         threadId,
         server,
         cause: Predicate.hasProperty(cause, "_tag") ? cause._tag : "unknown",
       }),
     );
-  const announce = Effect.fn("McpSignInNotices.announce")(
-    function* (threadId: ThreadId, server: string, requested?: boolean) {
-      if (!requested && (yield* dismissed(server))) return;
-      yield* write(
-        threadId,
-        `mcp-gateway-${requested ? "requested-sign-in" : "sign-in"}:${server}`,
-        {
-          title: requested ? `Sign in to ${server}` : `MCP server ${server} needs a sign-in`,
-          message: requested
-            ? `Sign in to ${server} to finish setting it up.`
-            : `Sign in to ${server} in X Code for the agent to use it.`,
-          mcpSignIn: requested ? { server, requested: true } : { server },
-        },
-      );
-    },
-    (effect, threadId, server, _requested?: boolean) => effect.pipe(reported(threadId, server)),
-  );
   const announceCatalog = Effect.fn("McpSignInNotices.announceCatalog")(
     function* (threadId: ThreadId, target: OrchestrationV2McpCatalogSignIn, refused: boolean) {
       if (yield* dismissed(target.logicalServerId)) return;
@@ -143,7 +115,7 @@ const make = Effect.gen(function* () {
     },
     (effect, threadId, target, _refused) => effect.pipe(reported(threadId, target.server)),
   );
-  return McpSignInNotices.of({ announce, announceCatalog });
+  return McpSignInNotices.of({ announceCatalog });
 });
 
 export const layer = Layer.effect(McpSignInNotices, make);

@@ -213,7 +213,7 @@ const make = Effect.gen(function* () {
     if (!rows.length) return yield* fail("MCP catalog project is unavailable.");
   });
   /**
-   * A thread's own switches from when its servers came from Settings → Tools, for the ones among
+   * A thread's own switches from when its servers came from settings.json, for the ones among
    * `joining` that carry the same name now. Later changes are made to the session itself.
    */
   const threadSwitches = Effect.fn("McpCatalogService.threadSwitches")(function* (

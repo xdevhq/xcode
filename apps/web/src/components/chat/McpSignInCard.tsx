@@ -4,18 +4,18 @@ import { T, useGT, useMessages } from "gt-react";
 import { CheckIcon } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 
-import { formatEnvironmentQueryError, useEnvironmentQuery } from "../../state/query";
-import { serverEnvironment } from "../../state/server";
+import { formatEnvironmentQueryError } from "../../state/query";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { McpServerIcon } from "../McpServerIcon";
 import { Button } from "../ui/button";
+import { useMcpServerIcon } from "./McpServerIconsContext";
 import { useMcpSignInDialog } from "./McpSignInDialog";
 import { WorkLogRow } from "./WorkLog";
 
 /**
  * The sign-in that finishes a server an agent just added for the user: a card with the server's
- * icon and address, settling into a quiet row once Xcode holds the sign-in.
+ * icon, settling into a quiet row once Xcode holds the sign-in.
  */
 export function McpSignInCard({
   environmentId,
@@ -33,17 +33,11 @@ export function McpSignInCard({
 }) {
   const m = useMessages();
   const allowed = useAtomValue(threadEnvironment.mcpSignInStart.permissionAtom(environmentId));
-  const signedInHere = useAtomValue(
+  const signedIn = useAtomValue(
     threadEnvironment.mcpSignedInAtom(environmentId, { threadId, server, noticeAt }),
   );
-  // The icon and address Settings → Tools shows; absent for a server only the agent configures.
-  const gateway = useEnvironmentQuery(
-    serverEnvironment.mcpGatewayServers({ environmentId, input: {} }),
-    m,
-  ).data;
-  const listed = gateway?.servers.find((candidate) => candidate.name === server);
-  // Another client may have signed X in. That grant serves this thread only through the gateway.
-  const signedIn = signedInHere || (gateway?.enabled === true && listed?.signIn === "signed-in");
+  const icon = useMcpServerIcon(`mcp:${server.toLowerCase()}`);
+  const iconUrl = icon?._tag === "themed-logo" ? icon.logoUrl : undefined;
   const start = useAtomCommand(threadEnvironment.mcpSignInStart, { reportFailure: false });
   const complete = useAtomCommand(threadEnvironment.mcpSignInComplete, { reportFailure: false });
   const input = { threadId, harnessThreadId, server };
@@ -64,7 +58,7 @@ export function McpSignInCard({
   });
   if (signedIn || !allowed) {
     return (
-      <McpSignInRow server={server} icon={listed?.icon} signedIn={signedIn}>
+      <McpSignInRow server={server} icon={iconUrl} signedIn={signedIn}>
         {dialog}
       </McpSignInRow>
     );
@@ -72,8 +66,7 @@ export function McpSignInCard({
   return (
     <McpSignInCardFrame
       server={server}
-      icon={listed?.icon}
-      summary={listed?.summary}
+      icon={iconUrl}
       action={
         <Button type="button" size="xs" className="shrink-0" onClick={() => void begin()}>
           <T>Sign in</T>

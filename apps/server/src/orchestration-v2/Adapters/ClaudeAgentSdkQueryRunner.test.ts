@@ -8,7 +8,7 @@ import * as NodePath from "node:path";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
-import { EnvironmentId, HarnessInstanceId, HarnessSessionId, ThreadId } from "@xcode/contracts";
+import { HarnessSessionId, ThreadId } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Deferred from "effect/Deferred";
@@ -25,12 +25,6 @@ import { HarnessEventLoggers } from "@xcode/harness-core/server/HarnessEventLogg
 import { makeHarnessFailure } from "@xcode/harness-core/server/failure";
 import { signalProcessGroup } from "@xcode/harness-core/server/processGroup";
 import * as PortScanner from "../../preview/PortScanner.ts";
-import { FetchHttpClient } from "effect/http";
-import * as Gateway from "../../mcp/McpGateway.ts";
-import * as McpClientOAuth from "../../mcp/McpClientOAuth.ts";
-import * as ServerSecretStore from "../../auth/ServerSecretStore.ts";
-import { ServerConfig } from "../../config.ts";
-import { ServerSettingsService } from "../../serverSettings.ts";
 import {
   ClaudeAgentSdkQueryRunner,
   type ClaudeAgentSdkBindings,
@@ -300,7 +294,6 @@ it.effect(
         assert.isUndefined(call.options?.mcpServers);
       }
       assert.deepEqual(secondRegistrationCalls, [input.options.mcpServers]);
-      assert.isUndefined(session.unavailableMcpServers);
       const message = {
         type: "user",
         message: { role: "user", content: "Continue where you left off." },
@@ -313,59 +306,6 @@ it.effect(
       assert.deepEqual(delivered.value, message);
       assert.isFalse(delivered.done);
     }),
-);
-
-it.effect("drops the user's MCP servers when registration stalls on the retry too", () =>
-  Effect.gen(function* () {
-    const input = {
-      ...resumedMcpQueryInput,
-      options: {
-        ...resumedMcpQueryInput.options,
-        mcpServers: {
-          offline: { type: "http", url: "http://10.255.255.1:3900/mcp/" },
-          ...resumedMcpQueryInput.options.mcpServers,
-        },
-      },
-    } satisfies ClaudeAgentSdkQueryOpenInput;
-    const stalled = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
-    const registrations: Array<Record<string, ClaudeSdk.McpServerConfig>> = [];
-    const runner = yield* ClaudeAgentSdkQueryRunner.pipe(
-      Effect.provide(
-        makeTestQueryRunner({
-          query: () => {
-            const attempt = registrations.length;
-            return {
-              initializationResult: async () => ({}),
-              setMcpServers: (servers: Record<string, ClaudeSdk.McpServerConfig>) => {
-                registrations.push(servers);
-                if (attempt === 2) {
-                  return Promise.resolve({ added: ["xcode"], removed: [], errors: {} });
-                }
-                stalled[attempt]!.resolve();
-                return new Promise<ClaudeSdk.McpSetServersResult>(() => {});
-              },
-              close: () => {},
-              [Symbol.asyncDispose]: async () => {},
-            } as unknown as ClaudeSdk.Query;
-          },
-        }),
-      ),
-    );
-    const opening = yield* runner.open(input).pipe(Effect.forkChild);
-    for (const attempt of stalled) {
-      yield* Effect.promise(() => attempt.promise);
-      yield* TestClock.adjust("90 seconds");
-    }
-    const session = yield* Fiber.join(opening);
-    yield* Effect.addFinalizer(() => session.close.pipe(Effect.orDie));
-
-    assert.deepEqual(registrations, [
-      input.options.mcpServers,
-      input.options.mcpServers,
-      resumedMcpQueryInput.options.mcpServers,
-    ]);
-    assert.deepEqual(session.unavailableMcpServers, ["offline"]);
-  }),
 );
 
 it.effect.each([
@@ -560,138 +500,6 @@ const openFakeCli = (cli: string) =>
   });
 
 describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI process", () => {
-  const scopes = HostProcess.Platform.defaultValue() === "linux" ? [false, true] : [false];
-  it.effect.each(scopes)("stops detached MCP helpers (scope missing: %s)", (missingScope) =>
-    Effect.gen(function* () {
-      const cli = fakeClaudeCli("cat >/dev/null");
-      const dir = NodePath.dirname(cli);
-      const fifo = NodePath.join(dir, "alive");
-      NodeChildProcess.execFileSync("mkfifo", [fifo]);
-      const alive = NodeFS.createReadStream(fifo);
-      const started = new Promise<void>((resolve) => alive.once("open", () => resolve()));
-      const stopped = new Promise<void>((resolve) => alive.once("close", () => resolve()));
-      alive.resume();
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => {
-          try {
-            process.kill(Number(NodeFS.readFileSync(NodePath.join(dir, "pid"), "utf8")));
-          } catch {}
-          NodeFS.rmSync(dir, { recursive: true, force: true });
-        }),
-      );
-      const threadId = ThreadId.make("thread-helper");
-      const config = ServerConfig.layerTest(dir, dir);
-      const gateway = yield* Gateway.McpGateway.pipe(
-        Effect.provide(
-          Gateway.layer.pipe(
-            Layer.provide(McpClientOAuth.layer),
-            Layer.provide(ServerSecretStore.layer),
-            Layer.provide(config),
-            Layer.provide(FetchHttpClient.layer),
-          ),
-        ),
-      );
-      const instance = HarnessInstanceId.make("claude");
-      const endpoint = "http://localhost/mcp";
-      const authorizationHeader = "Bearer test-token";
-      yield* gateway.route({
-        enabled: true,
-        threadId,
-        credentialId: "credential",
-        harnessInstanceId: instance,
-        endpoint,
-        authorizationHeader,
-        tools: { servers: [], disabledSkills: [], fingerprint: "test" },
-      });
-      const routes = yield* gateway.stdio(threadId, "credential");
-      assert.isDefined(routes);
-      const env = { HOME: dir, PATH: (yield* HostProcess.Environment).PATH };
-      const runner = yield* ClaudeAgentSdkQueryRunner.pipe(
-        Effect.provide(
-          makeTestQueryRunner({
-            query: ({ options }) => {
-              const child = options!.spawnClaudeCodeProcess!({
-                command: cli,
-                args: [],
-                cwd: dir,
-                env,
-                signal: new AbortController().signal,
-              });
-              return {
-                initializationResult: async () => ({}),
-                setMcpServers: async () => ({ errors: {} }),
-                close: () => child.stdin.end(),
-              } as unknown as ClaudeSdk.Query;
-            },
-          }).pipe(
-            Layer.provide(
-              Layer.mergeAll(
-                Layer.succeed(Gateway.McpGateway, gateway),
-                // A login session can start Claude in a scope without being able to join it.
-                Layer.succeed(AgentScope, {
-                  ...AgentScope.defaultValue(),
-                  wrap: ({ command, args }) =>
-                    Effect.succeed({
-                      command,
-                      args,
-                      unit: missingScope ? "xcode-missing.scope" : undefined,
-                    }),
-                }),
-                ServerSettingsService.layerTest({ mcpGatewayEnabled: true }),
-                config,
-              ),
-            ),
-          ),
-        ),
-      );
-      const command = "/bin/sh";
-      const args = [
-        "-c",
-        `read -r line
-        perl -e 'setpgrp(0,0); exec @ARGV' sh -c 'sleep 600 > alive & echo $! > pid'
-        echo '{"id":1,"result":{"capabilities":{}}}'
-        cat >/dev/null`,
-      ];
-      const session = yield* runner.open({
-        threadId,
-        harnessSessionId: HarnessSessionId.make("session-helper"),
-        mcpSession: {
-          threadId,
-          environmentId: EnvironmentId.make("env"),
-          harnessInstanceId: instance,
-          harnessSessionId: "credential",
-          endpoint,
-          authorizationHeader,
-          browserToolsAvailable: false,
-          tools: {
-            servers: [{ name: "files", transport: { type: "stdio", command, args, env: [] } }],
-            disabledSkills: [],
-            fingerprint: "test",
-          },
-        },
-        options: {
-          cwd: dir,
-          pathToClaudeCodeExecutable: cli,
-          env,
-          sessionId: "test",
-          model: "test",
-          tools: [],
-          permissionMode: "default",
-          mcpServers: { files: { command, args } },
-        },
-      });
-      const [route] = routes.values();
-      assert.isDefined(route);
-      yield* route.handle("POST", undefined, Buffer.from('{"method":"initialize","id":1}'));
-      yield* Effect.promise(() => started);
-      yield* session.close;
-      assert.isDefined(session.exited);
-      yield* session.exited;
-      yield* TestClock.adjust("2 seconds");
-      yield* Effect.promise(() => stopped);
-    }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
-  );
-
   // The leftover child holds a FIFO open; its death produces EOF without polling.
   it.effect("stops what the CLI left running when the session closes", () =>
     Effect.gen(function* () {
@@ -895,7 +703,6 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
       }),
     );
     const first = descendantPoll.track(1000);
-    first.commands.add(1200);
     const second = descendantPoll.track(2000);
     return Effect.gen(function* () {
       first.work();
@@ -904,7 +711,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
       assert.strictEqual(reads, 1);
       assert.deepStrictEqual(
         [...first.tracked.values()].map((row) => row.pid),
-        [1300, 1100],
+        [1100],
       );
       assert.deepStrictEqual(
         [...second.tracked.values()].map((row) => row.pid),

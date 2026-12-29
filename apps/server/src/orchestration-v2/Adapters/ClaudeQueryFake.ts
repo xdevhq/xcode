@@ -530,12 +530,7 @@ export interface FakeClaudeQueryOptions {
   readonly mcp?: Partial<
     Pick<
       ClaudeAdapter.ClaudeAgentSdkQuerySession,
-      | "lostStdioRoute"
-      | "mcpServerStatus"
-      | "readMcpResource"
-      | "callMcpTool"
-      | "listPermissionRules"
-      | "unavailableMcpServers"
+      "mcpServerStatus" | "readMcpResource" | "callMcpTool" | "listPermissionRules"
     >
   >;
   readonly subagentLaunchToolUseId?: ClaudeAdapter.ClaudeAgentSdkQueryRunnerShape["subagentLaunchToolUseId"];
@@ -950,7 +945,6 @@ export const makeFakeClaudeQueryRunner = Effect.fn("ClaudeQueryFake.make")(funct
           }).pipe(
             Effect.andThen(options.onStopTask?.(taskId, controller, processIndex) ?? Effect.void),
           ),
-        lostStdioRoute: options.mcp?.lostStdioRoute ?? (() => false),
         mcpServerStatus: options.mcp?.mcpServerStatus ?? Effect.succeed([]),
         readMcpResource:
           options.mcp?.readMcpResource ??
@@ -961,9 +955,6 @@ export const makeFakeClaudeQueryRunner = Effect.fn("ClaudeQueryFake.make")(funct
         callMcpTool:
           options.mcp?.callMcpTool ?? (() => Effect.die("ClaudeQueryFake: unexpected callMcpTool")),
         listPermissionRules: options.mcp?.listPermissionRules ?? Effect.succeed([]),
-        ...(options.mcp?.unavailableMcpServers === undefined
-          ? {}
-          : { unavailableMcpServers: options.mcp.unavailableMcpServers }),
         interrupt: Effect.suspend(() => {
           interruptCount += 1;
           return options.onInterrupt?.(controller, processIndex) ?? Effect.void;

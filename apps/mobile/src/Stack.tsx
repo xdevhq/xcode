@@ -132,7 +132,6 @@ import {
   SettingsScheduledTaskNewRouteScreen,
   SettingsScheduledTaskEditRouteScreen,
 } from "./features/settings/SettingsScheduledTasksRouteScreen";
-import { SettingsToolsRouteScreen } from "./features/settings/SettingsToolsRouteScreen";
 import {
   ScheduledTaskModelPickerRouteScreen,
   ScheduledTaskBranchPickerRouteScreen,
@@ -194,7 +193,6 @@ import { SettingsHarnessRouteScreen } from "./features/settings/SettingsHarnessR
 import { SettingsHarnessSessionsRouteScreen } from "./features/settings/SettingsHarnessSessionsRouteScreen";
 import { SettingsTextGeneratorModelsRouteScreen } from "./features/settings/SettingsTextGeneratorModelsRouteScreen";
 import { SettingsTextGeneratorRouteScreen } from "./features/settings/SettingsTextGeneratorRouteScreen";
-import { SettingsToolsServerRouteScreen } from "./features/settings/SettingsToolsServerRouteScreen";
 import { SettingsUsageSourceRouteScreen } from "./features/settings/SettingsUsageSourceRouteScreen";
 import {
   SettingsAccessRouteScreen,
@@ -252,8 +250,6 @@ const ROUTE_TITLES: Readonly<Record<string, string | Msg>> = {
   SettingsVoiceAdvanced: msg("Advanced"),
   SettingsFollowUp: msg({ context: "noun, settings page title" })`Chat`,
   SettingsScheduledTasks: msg("Automations"),
-  SettingsTools: msg("Tools"),
-  SettingsToolsServer: msg("MCP server"),
   SettingsScheduledTaskNew: msg("New scheduled task"),
   SettingsScheduledTaskEdit: msg("Edit scheduled task"),
   SettingsScheduledTaskBranch: msg("Base branch"),
@@ -504,15 +500,6 @@ const SETTINGS_SCREENS = {
     linking: "settings/follow-ups",
     options: settingsPage(),
   }),
-  SettingsTools: createNativeStackScreen({
-    screen: SettingsToolsRouteScreen,
-    linking: "settings/tools",
-    options: settingsPage(),
-  }),
-  SettingsToolsServer: createNativeStackScreen({
-    screen: SettingsToolsServerRouteScreen,
-    options: settingsPage(),
-  }),
   SettingsScheduledTasks: createNativeStackScreen({
     screen: SettingsScheduledTasksRouteScreen,
     linking: { path: "settings/automations", alias: ["settings/scheduled-tasks"] },
@@ -605,7 +592,7 @@ const SETTINGS_SCREENS = {
   }),
   SettingsResources: createNativeStackScreen({
     screen: SettingsResourcesRouteScreen,
-    linking: "settings/resources",
+    linking: { path: "settings/resources", alias: ["settings/tools"] },
     options: settingsPage(),
   }),
   SettingsResourceScope: createNativeStackScreen({

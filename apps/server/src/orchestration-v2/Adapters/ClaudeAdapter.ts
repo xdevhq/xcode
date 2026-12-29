@@ -125,7 +125,7 @@ import * as HostProcess from "@xcode/shared/HostProcess";
 import { routineSpan } from "@xcode/shared/observability";
 import { applyClaudePromptEffortPrefix, SLASH_COMMAND_PATTERN } from "@xcode/shared/model";
 import { quoteGitPatchPath } from "@xcode/shared/gitPatchPath";
-import { compareSemverVersions, parseSemver } from "@xcode/shared/semver";
+import { compareSemverVersions } from "@xcode/shared/semver";
 import {
   CLAUDE_RESUME_COMPACTION_COMPACT_ANSWER,
   CLAUDE_RESUME_COMPACTION_NEVER_ANSWER,
@@ -140,7 +140,6 @@ import {
   isCompactionCommandMessage,
   parseGoalCommand,
   type MessageId,
-  mcpServerVariableRecord,
   type ModelSelection,
   type OrchestrationV2ConversationMessage,
   type OrchestrationV2ExecutionNode,
@@ -172,7 +171,6 @@ import {
   type HarnessUserInputAnswers,
   type HarnessThreadId,
   type RunId,
-  type ResolvedMcpServer,
   type ThreadId,
   resolveIdleCompaction,
   isDelegatedAppThread,
@@ -206,7 +204,6 @@ import * as Stream from "effect/Stream";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { resolveAttachmentPath } from "../../attachmentStore.ts";
-import * as McpGateway from "../../mcp/McpGateway.ts";
 import {
   CLAUDE_CATALOG_TOOL_PREFIX,
   claudeCatalogServerOf,
@@ -214,7 +211,6 @@ import {
   isClaudeServerNamed,
   matchesClaudeWildcard,
 } from "./claudeCatalogRules.ts";
-import { prepareClaudeStdio } from "./ClaudeStdio.ts";
 import { snapshotMcpApp } from "../../mcpApps/McpAppSnapshot.ts";
 import {
   claudeProgramReader,
@@ -766,15 +762,12 @@ function claudeDescendants(
 /** What one CLI started, validated by pid and start time on every successful read. */
 function makeClaudeDescendantTracker(cliPid: number) {
   const tracked = new Map<number, ClaudeProcessRow>();
-  // Gateway commands are siblings of the CLI. Include their children even if a helper
-  // clears its environment and loses the CLI marker.
-  const commands = new Set<number>();
   let cliStartSeconds: number | undefined;
   const record = (table: ClaudeProcessTable, cliRunning: boolean) => {
     // An empty table means the read failed. Keep the previous observations for a later read.
     if (table.byPid.size === 0) return;
     if (cliRunning) cliStartSeconds ??= table.byPid.get(cliPid)?.startTimeSeconds;
-    const roots = cliRunning ? [cliPid, ...commands] : [...commands];
+    const roots = cliRunning ? [cliPid] : [];
     for (const [pid, row] of tracked) {
       const current = table.byPid.get(pid);
       if (
@@ -797,7 +790,6 @@ function makeClaudeDescendantTracker(cliPid: number) {
   };
   return {
     tracked: tracked as ReadonlyMap<number, ClaudeProcessRow>,
-    commands,
     record,
     /** Processes the table lists that started no earlier than the CLI, other than its tree. */
     startedSince: (table: ClaudeProcessTable) =>
@@ -861,7 +853,6 @@ export function makeClaudeDescendantPoll(
       };
       return {
         tracked: tracker.tracked,
-        commands: tracker.commands,
         refresh,
         /** Polls this CLI from now until its turn settles. */
         work: () => {
@@ -1800,12 +1791,6 @@ export const makeClaudeQueryRunner = (
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
     const path = yield* Path.Path;
     const { native: nativeEventLogger } = yield* HarnessEventLoggers.HarnessEventLoggers;
-    const gateway = Option.getOrUndefined(yield* Effect.serviceOption(McpGateway.McpGateway));
-    const state = Option.getOrUndefined(yield* Effect.serviceOption(ServerConfig.ServerConfig));
-    const settings = Option.getOrUndefined(
-      yield* Effect.serviceOption(ServerSettings.ServerSettingsService),
-    );
-    const catalogDirectory = state && path.join(state.stateDir, "mcp-catalogs");
     const agentScope = yield* AgentScope;
     const harnessProcesses = yield* HarnessProcesses.HarnessProcesses;
     const platform = yield* HostProcess.Platform;
@@ -1960,7 +1945,6 @@ export const makeClaudeQueryRunner = (
         settle: tracker.settle,
         retire: tracker.retire,
         stop,
-        commands: tracker.commands,
       };
     };
 
@@ -1998,7 +1982,7 @@ export const makeClaudeQueryRunner = (
         Stream.toAsyncIterable,
       );
       // Send MCP credentials over stdin to keep them out of SDK argv and inherited command environments.
-      const { mcpServers: originalServers, ...sdkOptions } = input.options;
+      const { mcpServers, ...sdkOptions } = input.options;
       // Jobs the agent starts inherit the thread, so port discovery can attribute their servers.
       let resumeSessionAt = sdkOptions.resumeSessionAt;
       let endsOnFailedRequest = false;
@@ -2064,14 +2048,12 @@ export const makeClaudeQueryRunner = (
               executableArgs: [...launch.args, ...(queryOptions.executableArgs ?? [])],
             };
       const unit = launch?.unit;
-      let startedStdio = false;
       const stopper = createScopeStopper(agentScope, unit);
       const stopScope =
         unit === undefined
           ? undefined
           : (sigkill: boolean) => {
-              // Let MCP children handle EOF and SIGINT before stopping the whole scope.
-              runFork(stopper.stop(sigkill, startedStdio ? "2 seconds" : undefined));
+              runFork(stopper.stop(sigkill));
             };
       // Only a CLI that fails before its first message explains itself on
       // stderr. The root and quota refusals become curated failures; any other
@@ -2152,66 +2134,9 @@ export const makeClaudeQueryRunner = (
         spawnedProcess && "pid" in spawnedProcess && typeof spawnedProcess.pid === "number"
           ? spawnedProcess.pid
           : undefined;
-      const session = input.mcpSession;
-      const routes =
-        session && gateway && (yield* gateway.stdio(input.threadId, session.harnessSessionId));
-      const current =
-        routes &&
-        settings &&
-        (yield* settings.getSettings.pipe(Effect.orElseSucceed(() => undefined)));
-      const stdio =
-        routes && session && catalogDirectory && current?.mcpGatewayEnabled && originalServers
-          ? yield* prepareClaudeStdio({
-              session,
-              options: { ...queryOptions, mcpServers: originalServers },
-              cliMarker: platform !== "win32" ? cliId : undefined,
-              routes,
-              directory: catalogDirectory,
-              unit,
-              spawn: launchChild,
-              track: (pid) => {
-                startedStdio = true;
-                if (unit && platform === "win32") runFork(agentScope.hold(unit, pid));
-                const unregister = agentScope.processes?.register(pid, "claude", input.threadId);
-                descendants?.commands.add(pid);
-                return () => {
-                  descendants?.commands.delete(pid);
-                  unregister?.();
-                };
-              },
-              pid: cliPid,
-              unscoped: (pid) => {
-                const cli = cliPid();
-                if (!cli || processExited) return;
-                const tracker = (descendants ??= trackDescendants(
-                  cli,
-                  `${CLAUDE_CLI_MARKER_ENV}=${cliId}`,
-                ));
-                tracker.commands.add(pid);
-                return () => tracker.commands.delete(pid);
-              },
-            }).pipe(
-              Effect.provideService(FileSystem.FileSystem, fileSystem),
-              Effect.provideService(Path.Path, path),
-            )
-          : undefined;
-      const mcpServers = stdio?.servers ?? originalServers;
-      // --sdk-url forces even initialize delivery onto argv, including credentials.
-      const background =
-        input.retryMcpInBackground &&
-        !Object.hasOwn(options.extraArgs ?? {}, "sdk-url") &&
-        !options.executableArgs?.some((arg) => arg.startsWith("--sdk-url"))
-          ? Object.entries(mcpServers ?? {}).filter(
-              ([name]) => !isOwnClaudeMcpServer(name) && input.retryMcpInBackground?.(name),
-            )
-          : [];
-      const closeStdio = Effect.sync(() => stdio?.close());
       const spawnClaudeCodeProcess = (spawnOptions: ClaudeSpawnOptions) => {
         const child = spawnProcess(spawnOptions);
         spawnedProcess = child;
-        if (stdio) {
-          child.once("error", stdio.close);
-        }
         // A spawn that fails emits only "error".
         const releaseAgent = portDiscovery.trackAgent();
         child.on("error", releaseAgent);
@@ -2227,14 +2152,10 @@ export const makeClaudeQueryRunner = (
         child.once("exit", () => {
           try {
             if (descendants) {
-              // Stop polling the dead CLI's pid immediately, but give MCP helpers time to exit.
+              // Stop polling the dead CLI's pid immediately.
               descendants.retire();
-              const stop = descendants.stop;
-              runFork(startedStdio ? Effect.delay(stop, "2 seconds") : stop);
+              runFork(descendants.stop);
             }
-          } catch {}
-          try {
-            stdio?.close();
           } catch {}
           try {
             releaseAgent();
@@ -2254,17 +2175,6 @@ export const makeClaudeQueryRunner = (
                 prompt,
                 options: {
                   ...options,
-                  ...(background.length > 0 && {
-                    mcpServersDelivery: "initialize" as const,
-                    mcpServers: Object.fromEntries(background),
-                    // Use Claude's five-second startup wait as on resume. A positive
-                    // STARTUP_WAIT_MS also delays each live message while a server is pending.
-                    env: {
-                      MCP_CONNECTION_NONBLOCKING: "0",
-                      CLAUDE_CODE_MCP_STARTUP_WAIT_MS: "0",
-                      ...options.env,
-                    },
-                  }),
                   spawnClaudeCodeProcess,
                 },
               }),
@@ -2289,7 +2199,7 @@ export const makeClaudeQueryRunner = (
                     );
                   // The SDK leaves query() boot unbounded, and it takes about a minute on a host
                   // with CPUs 12x oversubscribed, so it gets its own, longer deadline.
-                  const initialized = yield* Effect.promise(() =>
+                  yield* Effect.promise(() =>
                     queryRuntime.initializationResult().catch(() => undefined),
                   ).pipe(
                     Effect.timeoutOrElse({
@@ -2299,23 +2209,16 @@ export const makeClaudeQueryRunner = (
                   );
                   const onStartupPhase = input.onStartupPhase ?? (() => Effect.void);
                   yield* onStartupPhase("mcp");
-                  const foreground = { ...mcpServers };
-                  if (initialized?.mcp_servers_applied) {
-                    for (const [name] of background) delete foreground[name];
-                  } else if (background.length) {
-                    // A wrapper or downgrade can replace the CLI without changing its path.
-                    input.forgetMcpTimeouts?.();
-                  }
                   // Errors and mcp_status can echo headers; log only server names.
                   const registration = yield* Effect.tryPromise({
-                    try: () => queryRuntime.setMcpServers(foreground),
+                    try: () => queryRuntime.setMcpServers(mcpServers),
                     catch: (cause) => queryRunnerError(cause, "setMcpServers"),
                   }).pipe(
                     Effect.orElseSucceed(
                       (): { added: string[]; errors: Record<string, string> } => ({
                         added: [],
                         errors: Object.fromEntries(
-                          Object.keys(foreground).map((name) => [name, "unavailable"]),
+                          Object.keys(mcpServers).map((name) => [name, "unavailable"]),
                         ),
                       }),
                     ),
@@ -2377,15 +2280,10 @@ export const makeClaudeQueryRunner = (
               ),
             ),
           ),
-          Effect.onError(() => closeStdio),
         ),
       );
 
-      const failedStdio = () =>
-        Array.from(routes?.values() ?? []).flatMap((route) => (route.failed() ? [route.name] : []));
       return {
-        ...(stdio && { failedStdio, lostStdioRoute: stdio.lostStdioRoute }),
-        retriedMcpServers: background.map(([name]) => name),
         messages: Stream.fromAsyncIterable(
           claudeQueryMessages(queryRuntime),
           (cause) => cause,
@@ -2596,15 +2494,7 @@ export const makeClaudeQueryRunner = (
           ),
         hasListeningServer: portDiscovery.hasAgentServerForThreads(new Set([input.threadId])),
         mcpServerStatus: Effect.tryPromise({
-          try: async () => {
-            const statuses = await queryRuntime.mcpServerStatus();
-            // Claude can still reach the HTTP route after the underlying command failed to start.
-            if (!stdio) return statuses;
-            const failed = failedStdio();
-            return statuses.map((status) =>
-              failed.includes(status.name) ? { ...status, status: "failed" as const } : status,
-            );
-          },
+          try: () => queryRuntime.mcpServerStatus(),
           catch: (cause) => queryRunnerError(cause, "mcpServerStatus"),
         }),
         readMcpResource: ({ server, uri }) =>
@@ -2639,17 +2529,11 @@ export const makeClaudeQueryRunner = (
               }),
             catch: (cause) => queryRunnerError(cause, "mcpSubmitOAuthCallbackUrl"),
           }).pipe(Effect.asVoid),
-        reconnectMcpServer: Effect.fn("ClaudeAdapter.reconnectMcpServer")(function* (
-          server: string,
-        ) {
-          for (const route of routes?.values() ?? []) {
-            if (route.name === server) yield* route.reconnect;
-          }
-          return yield* Effect.tryPromise({
+        reconnectMcpServer: (server) =>
+          Effect.tryPromise({
             try: () => queryRuntime.reconnectMcpServer(server),
             catch: (cause) => queryRunnerError(cause, "reconnectMcpServer"),
-          });
-        }),
+          }),
         callMcpTool: (call) =>
           Effect.tryPromise({
             try: () =>
@@ -2735,7 +2619,6 @@ export const makeClaudeQueryRunner = (
           return processExited || descendants === undefined ? Effect.void : descendants.refresh;
         }).pipe(
           Effect.andThen(Queue.shutdown(promptQueue)),
-          Effect.andThen(closeStdio),
           Effect.andThen(closeClaudeQuery(queryRuntime)),
           Effect.tap(() =>
             logProtocolEvent({
@@ -2791,38 +2674,10 @@ export const makeClaudeQueryRunner = (
           const sessionId = yield* random.uuidV4();
           return yield* openQuery({ ...retry, options: { ...options, sessionId } });
         });
-        const servers = input.options.mcpServers ?? {};
-        const userServers = Object.keys(servers).filter((name) => !isOwnClaudeMcpServer(name));
-        // Claude answers no request while it retries one server's connect, so which server
-        // held registration twice is unknown; the last reopen keeps only X Code's own servers.
-        const withoutUserServers = reopen({
-          ...input,
-          mcpSession: undefined,
-          options: {
-            ...input.options,
-            mcpServers: Object.fromEntries(
-              Object.entries(servers).filter(([name]) => isOwnClaudeMcpServer(name)),
-            ),
-          },
-        }).pipe(
-          Effect.map((session): ClaudeAgentSdkQuerySession => ({
-            ...session,
-            unavailableMcpServers: userServers,
-          })),
-        );
         return yield* openQuery(input).pipe(
           Effect.catchIf(
             (error) => isClaudeMcpRegistrationTimeoutError(error.cause),
-            () =>
-              reopen(input).pipe(
-                Effect.catchIf(
-                  (error) =>
-                    userServers.length > 0 &&
-                    isClaudeMcpRegistrationTimeoutError(error.cause) &&
-                    error.cause.phase === "setMcpServers",
-                  () => withoutUserServers,
-                ),
-              ),
+            () => reopen(input),
           ),
         );
       }),
@@ -3432,10 +3287,6 @@ export const CLAUDE_READ_ONLY_XCODEAPP_MCP_ALLOWED_TOOLS: ReadonlyArray<string> 
 
 // The name this adapter registers X Code's MCP server under, and so the one Claude gives for it.
 const CLAUDE_XCODEAPP_MCP_SERVER = "xcode";
-const CLAUDE_XCODEAPP_CATALOG_MCP_SERVER = "xcode_catalog";
-const isOwnClaudeMcpServer = (name: string) =>
-  name === CLAUDE_XCODEAPP_MCP_SERVER || name === CLAUDE_XCODEAPP_CATALOG_MCP_SERVER;
-
 // request_secret can wait an hour; exceed Claude's default 60 s timeout.
 export const CLAUDE_XCODEAPP_MCP_TOOL_TIMEOUT_MS = 65 * 60 * 1_000;
 
@@ -3459,12 +3310,9 @@ export function claudeMcpQueryOverrides(input: {
   const mcpAllowedTools = input.readOnlySandbox
     ? CLAUDE_READ_ONLY_XCODEAPP_MCP_ALLOWED_TOOLS
     : [CLAUDE_XCODEAPP_MCP_TOOL_WILDCARD];
-  // The user's servers are not pre-approved: full access already skips the
-  // prompt, so an allow rule would only bypass the modes that ask to approve.
   return {
     allowedTools: Array.from(new Set([...(input.allowedTools ?? []), ...mcpAllowedTools])),
     mcpServers: {
-      ...claudeUserMcpServers(tools.servers),
       ...(session.catalogEndpoint === undefined
         ? {}
         : {
@@ -3510,50 +3358,6 @@ function claudeToolSwitchSettings(tools: McpHarnessSession.McpHarnessSessionTool
         : { deniedMcpServers: serversOff.map((serverName) => ({ serverName })) }),
     } satisfies ClaudeSdkSettings,
   };
-}
-
-function claudeUserMcpServers(
-  servers: ReadonlyArray<ResolvedMcpServer>,
-): NonNullable<ClaudeQueryOptions["mcpServers"]> {
-  return Object.fromEntries(
-    servers.map((server) => [
-      server.name,
-      server.transport.type === "stdio"
-        ? {
-            type: "stdio" as const,
-            command: server.transport.command,
-            args: [...server.transport.args],
-            env: mcpServerVariableRecord(server.transport.env),
-          }
-        : claudeHttpMcpServer(server.transport),
-    ]),
-  );
-}
-
-type ClaudeHttpMcpServer = Extract<
-  NonNullable<ClaudeQueryOptions["mcpServers"]>[string],
-  { type: "http" }
->;
-
-/**
- * The CLI reads a pre-registered OAuth client from `oauth` (`claude mcp add --client-id` writes
- * the same shape), though the SDK's config type does not list it yet.
- */
-function claudeHttpMcpServer(transport: Extract<ResolvedMcpServer["transport"], { type: "http" }>) {
-  const { oauth } = transport;
-  return {
-    type: "http" as const,
-    url: transport.url,
-    headers: mcpServerVariableRecord(transport.headers),
-    ...(oauth === undefined
-      ? {}
-      : {
-          oauth: {
-            clientId: oauth.clientId,
-            ...(oauth.clientSecret?.value ? { clientSecret: oauth.clientSecret.value } : {}),
-          },
-        }),
-  } as ClaudeHttpMcpServer;
 }
 
 function harnessSession(input: {
@@ -6733,7 +6537,6 @@ interface ClaudeLiveQueryContext {
   // Such an init, until a frame shows that Claude started a turn.
   unprovenInit: SDKMessage | undefined;
   readonly replyProgress: ClaudeReplyProgress;
-  readonly canRetryMcp: boolean;
   // Init listed a server still connecting or needing a sign-in; a result checks which it was.
   checkMcpStartup: boolean;
   // From system/init; feature-detects control requests such as MCP Apps.
@@ -7284,29 +7087,8 @@ export interface ClaudeAdapterOptions {
 export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
   adapterOptions: ClaudeAdapterOptions,
 ) {
-  // Only keep a digest. Commands, URLs and environment values can contain credentials.
-  const stalledMcpServers = new Map<string, number>();
-  const startupKey = (
-    options: ClaudeAgentSdkQueryOptions,
-    program: string | undefined,
-    name: string,
-  ) =>
-    NodeCrypto.hash(
-      "sha256",
-      encodeClaudeJson([program, options.cwd, name, options.mcpServers?.[name]]),
-    );
   const mcpSessions = yield* McpHarnessSessions.McpHarnessSessions;
   const serverSettings = yield* Effect.serviceOption(ServerSettings.ServerSettingsService);
-  const gatewaySignInRequired = (threadId: ThreadId, server: string) =>
-    mcpSessions
-      .read(threadId)
-      .pipe(
-        Effect.flatMap((session) =>
-          session?.gatewaySignInRequired === undefined
-            ? Effect.succeed(false)
-            : session.gatewaySignInRequired(server),
-        ),
-      );
   const currentSettings = Option.isSome(serverSettings)
     ? serverSettings.value.getSettings.pipe(Effect.orElseSucceed(() => undefined))
     : Effect.undefined;
@@ -7441,29 +7223,15 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
       }
       return undefined;
     };
-    return { contents, readEnv, envSources };
+    return { contents, readEnv };
   });
-  const mcpWaitVariables = [
-    "MCP_TIMEOUT",
-    "MCP_CONNECTION_NONBLOCKING",
-    "MCP_CONNECT_TIMEOUT_MS",
-    "CLAUDE_CODE_MCP_STARTUP_WAIT_MS",
-  ];
-  const hasMcpWait = (env: Readonly<Record<string, unknown>> | undefined) =>
-    env !== undefined &&
-    Object.keys(env).some(
-      (name) =>
-        env[name] !== undefined &&
-        mcpWaitVariables.includes(hostPlatform === "win32" ? name.toUpperCase() : name),
-    );
   const resolveStartupSettings = Effect.fn("ClaudeAdapter.resolveStartupSettings")(function* (
     cwd: string | null,
     launchArgSettings: ClaudeSdkSettings | undefined,
   ) {
-    const { readEnv, envSources } = yield* readSettingsSnapshot(cwd, launchArgSettings);
+    const { readEnv } = yield* readSettingsSnapshot(cwd, launchArgSettings);
     return {
       toolSearchOverride: claudeToolSearchOverride(readEnv("ENABLE_TOOL_SEARCH")),
-      allowMcpRetry: !envSources.some(hasMcpWait),
     };
   });
   // Claude writes a task's output under one root only, so these need no precedence. It ignores
@@ -11242,7 +11010,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
         /** Claude reports a server that needs a sign-in only in its status, which settles after start. */
         const reportMcpStartupFailures = Effect.fn("ClaudeAdapter.reportMcpStartupFailures")(
           function* (liveQuery: ClaudeLiveQueryContext, context: ActiveClaudeTurnContext) {
-            if (!liveQuery.checkMcpStartup && !liveQuery.query.failedStdio?.().length) return;
+            if (!liveQuery.checkMcpStartup) return;
             const statuses = yield* liveQuery.query.mcpServerStatus.pipe(
               Effect.timeoutOrElse({
                 duration: "2 seconds",
@@ -11254,24 +11022,6 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             for (const status of statuses) {
               if (status.scope === "claudeai" || status.name === CLAUDE_XCODEAPP_MCP_SERVER)
                 continue;
-              if (liveQuery.options.mcpServers?.[status.name]) {
-                const key = startupKey(liveQuery.options, liveQuery.program, status.name);
-                const version = liveQuery.claudeCodeVersion;
-                // Only Claude's connection timeout counts. Pending, sign-in and immediate
-                // failures don't tell us a command stalled. Older CLIs reject stdin setup.
-                if (status.status === "connected") stalledMcpServers.delete(key);
-                else if (
-                  liveQuery.canRetryMcp &&
-                  status.status === "failed" &&
-                  status.error?.includes("connection timed out") &&
-                  version &&
-                  parseSemver(version) &&
-                  compareSemverVersions(version, "2.1.326") >= 0 &&
-                  !liveQuery.query.retriedMcpServers?.includes(status.name) &&
-                  !stalledMcpServers.has(key)
-                )
-                  stalledMcpServers.set(key, (yield* Clock.currentTimeMillis) + 15 * 60_000);
-              }
               if (status.status === "connected")
                 yield* mcpSessions.reportStartup(
                   context.input.threadId,
@@ -11281,16 +11031,13 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                 );
               if (status.status !== "needs-auth" && status.status !== "failed") continue;
               const threadId = context.input.threadId;
-              const signIn =
-                status.status === "needs-auth" ||
-                (yield* gatewaySignInRequired(threadId, status.name));
               yield* mcpSessions.reportStartup(
                 threadId,
                 adapterOptions.instanceId,
                 status.name,
                 {
                   canDisable: true,
-                  ...(signIn
+                  ...(status.status === "needs-auth"
                     ? { signIn: { threadId, harnessThreadId: context.input.harnessThread.id } }
                     : {}),
                 },
@@ -17098,10 +16845,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           nativeThreadId: string,
           queryPolicy: Effect.Success<ReturnType<typeof queryPolicyForTurn>>,
         ) {
-          let mcpSession = yield* mcpSessions.read(turnInput.threadId);
-          if (mcpSession?.refreshGatewayTools && !isClaudeHarnessContinuationTurn(turnInput)) {
-            mcpSession = yield* mcpSession.refreshGatewayTools(turnInput.appThread);
-          }
+          const mcpSession = yield* mcpSessions.read(turnInput.threadId);
           // Claude Code defers its goal Stop hook only for its own background tasks, so a goal
           // re-prompts in a loop while X work that will wake this thread is still running.
           const onStop: HookCallback = (hookInput) =>
@@ -17307,12 +17051,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               (canApplyClaudeSelectionLive(existing.selection, compiledSelection) &&
                 (existing.selection.apiModelId === compiledSelection.apiModelId ||
                   existing.openedPermissionMode === queryPolicy.permissionMode)));
-          // Switching off the gateway revokes the CLI's URLs without changing the configured commands.
-          if (
-            canReuse &&
-            existing.selection.queryIdentity !== compiledSelection.queryIdentity &&
-            !existing.query.lostStdioRoute?.()
-          ) {
+          if (canReuse && existing.selection.queryIdentity !== compiledSelection.queryIdentity) {
             // Claude Code refuses some switches, such as to a model the organization restricts.
             // The replacement process starts on the pick, and Claude Code settles the model there.
             yield* applySelectionLive(existing, compiledSelection).pipe(
@@ -17325,7 +17064,6 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           if (
             canReuse &&
             !hasClaudeQueryEnded(existing) &&
-            !existing.query.lostStdioRoute?.() &&
             existing.selection.queryIdentity === compiledSelection.queryIdentity
           ) {
             // A denied ExitPlanMode leaves Claude in plan mode. Restore only from plan:
@@ -17345,11 +17083,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                   }),
                 );
             }
-            if (
-              (yield* Ref.get(queryContext)) === existing &&
-              !hasClaudeQueryEnded(existing) &&
-              !existing.query.lostStdioRoute?.()
-            ) {
+            if ((yield* Ref.get(queryContext)) === existing && !hasClaudeQueryEnded(existing)) {
               return existing;
             }
           }
@@ -17362,8 +17096,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               existing.lastTurn?.input.threadId === turnInput.threadId) &&
             !hasClaudeQueryEnded(existing) &&
             ((yield* liveProcessRunsBackgroundWork(existing)) ||
-              ((existing.query.lostStdioRoute?.() ||
-                existing.mcpToolsFingerprint !== mcpSession?.tools?.fingerprint) &&
+              (existing.mcpToolsFingerprint !== mcpSession?.tools?.fingerprint &&
                 (yield* holdsScheduledWork(existing.nativeThreadId))))
           ) {
             return yield* new ClaudeBackgroundWorkBlocksQueryReplacementError();
@@ -17397,7 +17130,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               ],
               { concurrency: "unbounded" },
             );
-          const { toolSearchOverride, allowMcpRetry } = startupEnvSettings;
+          const { toolSearchOverride } = startupEnvSettings;
           const closingExisting =
             existing !== null && (yield* Ref.get(queryContext)) === existing ? existing : null;
           const closedExistingNativeThreadId =
@@ -17523,10 +17256,6 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           const resolvedTurnCwd = yield* fileSystem
             .realPath(turnInput.runtimePolicy.cwd ?? ".")
             .pipe(Effect.orElseSucceed(() => turnInput.runtimePolicy.cwd));
-          const now = yield* Clock.currentTimeMillis;
-          for (const [key, until] of stalledMcpServers)
-            if (until <= now) stalledMcpServers.delete(key);
-          const canRetryMcp = allowMcpRetry && !hasMcpWait(turnInput.runtimePolicy.environment);
           // After MCP setup, restore the launch or resume label until Claude's first message.
           const openPhase = shouldResume ? "resume" : "launch";
           // Read right before opening so an update during startup counts too.
@@ -17539,12 +17268,6 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                   harnessSessionId: input.harnessSessionId,
                   options: queryOptions,
                   mcpSession,
-                  ...(canRetryMcp &&
-                    stalledMcpServers.size > 0 && {
-                      forgetMcpTimeouts: () => stalledMcpServers.clear(),
-                      retryMcpInBackground: (name) =>
-                        stalledMcpServers.has(startupKey(queryOptions, program, name)),
-                    }),
                   ...(turnInput.resume ? { resume: true } : {}),
                   onStartupPhase: (phase) => reportStartupPhase(phase ?? openPhase),
                   ...(catalogInstallation === undefined
@@ -17589,17 +17312,6 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           if (!shouldResume) {
             appliedSessionTitles.set(nativeThreadId, turnInput.appThread.title);
           }
-          for (const server of querySession.unavailableMcpServers ?? []) {
-            yield* mcpSessions.reportStartup(
-              turnInput.threadId,
-              adapterOptions.instanceId,
-              server,
-              {
-                canDisable: true,
-              },
-              yield* currentSettings,
-            );
-          }
           yield* resetBackgroundTaskStateForNativeThreadProcess(nativeThreadId, {
             status: "active",
             exitedUnexpectedly:
@@ -17633,7 +17345,6 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             endedTurn: false,
             unprovenInit: undefined,
             replyProgress: { inTurn: false, notice: undefined },
-            canRetryMcp,
             checkMcpStartup: false,
             capabilities: new Set(),
             claudeCodeVersion: undefined,
@@ -17735,8 +17446,6 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                   if (message.type === "system" && message.subtype === "init") {
                     for (const server of message.mcp_servers ?? []) {
                       if (server.status === "connected") {
-                        if (stalledMcpServers.size && queryOptions.mcpServers?.[server.name])
-                          stalledMcpServers.delete(startupKey(queryOptions, program, server.name));
                         yield* mcpSessions.reportStartup(
                           turnInput.threadId,
                           adapterOptions.instanceId,
@@ -19853,22 +19562,6 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               );
               return { authorizationUrl };
             }),
-            reconnect: Effect.fn("ClaudeAdapter.mcpSignIn.reconnect")(function* ({
-              harnessThread,
-              server,
-            }) {
-              const liveQuery = yield* liveQueryForThread(harnessThread);
-              yield* liveQuery.query.reconnectMcpServer(server).pipe(
-                Effect.mapError(
-                  () =>
-                    // oxlint-disable-next-line xcode/require-error-cause -- RPC wire error with no cause field; clients show only this detail
-                    new HarnessMcpSignInError({
-                      server,
-                      detail: `Signed in, but ${server} didn't reconnect. Restart the agent session to use it.`,
-                    }),
-                ),
-              );
-            }),
             complete: Effect.fn("ClaudeAdapter.mcpSignIn.complete")(function* ({
               harnessThread,
               server,
@@ -19880,10 +19573,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                 Effect.mapError(() => fail(`Claude couldn't finish the sign-in to ${server}.`)),
               );
               // A browser on this machine may already have finished it on Claude's own page.
-              if (statuses.find((status) => status.name === server)?.status === "connected") {
-                stalledMcpServers.delete(startupKey(liveQuery.options, liveQuery.program, server));
-                return;
-              }
+              if (statuses.find((status) => status.name === server)?.status === "connected") return;
               const pasted = yield* Effect.try({
                 try: () => pastedUrl(callbackUrl).toString(),
                 catch: () =>

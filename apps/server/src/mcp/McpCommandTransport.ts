@@ -112,7 +112,6 @@ export const makeCommandTransport = Effect.fn("McpCommandTransport.make")(functi
         )
       : openCatalogRoute({
           server,
-          session: { authorizationHeader: "" },
           directory: input.directory,
           environment,
           key: input.key,

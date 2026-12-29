@@ -1,17 +1,13 @@
 import {
-  isManagedSettingPath,
   mcpAddressTakesSecrets,
   mcpServerTransportSummary,
   ProjectMcpUrl,
   type McpServersNotMoved,
   isSuggestedMcpServerName,
   type EnvironmentId,
-  type ManagedPolicySummary,
   type AgentMcpServer,
   type AgentMcpServerSource,
-  type McpGatewayServer,
   type McpServerNotMovedReason,
-  type McpGatewaySignOutInput,
   type McpServerConfig,
   type McpServerTransport,
   type McpStartupFailure,
@@ -29,31 +25,6 @@ import * as Schema from "effect/Schema";
 import { msg, type Msg } from "gt-i18n";
 
 import type { EnvironmentPresentation } from "./connection/presentation.ts";
-import type { AtomCommandResult } from "./state/runtime.ts";
-
-const MCP_SERVER_GROUPS = ["signed-in", "needs-sign-in", "other"] as const;
-export type McpServerGroup = (typeof MCP_SERVER_GROUPS)[number];
-
-export type McpServerNoteKind =
-  | "not-moved"
-  | "signed-in-turned-off"
-  | "signed-in-local"
-  | "signed-in-insecure"
-  | "unreachable"
-  | "headers"
-  | "no-sign-in"
-  | "local"
-  | "insecure"
-  | "turned-off";
-
-export type McpServerNoteTone = "ready" | "muted" | "warning" | "error";
-
-export interface McpServerNote {
-  readonly kind: McpServerNoteKind;
-  readonly tone: McpServerNoteTone;
-  readonly unreachableReason?: McpGatewayServer["unreachableReason"];
-  readonly notMoved?: McpServerNotMovedReason;
-}
 
 const isMcpServerUrl = Schema.is(ProjectMcpUrl);
 
@@ -67,21 +38,8 @@ const NOT_MOVED_REASONS: Readonly<Record<McpServerNotMovedReason, string | Msg>>
   failed: msg("Moving it failed. X Code tries again when it next starts."),
 };
 
-export interface GroupedMcpServers {
-  readonly group: McpServerGroup;
-  readonly servers: ReadonlyArray<McpGatewayServer>;
-}
-
-/** Own entries only: a name such as `constructor` would otherwise read `Object.prototype`. */
-export function configOf<Config extends McpServerConfig>(
-  configs: Readonly<Record<string, Config>>,
-  name: string,
-): Config | undefined {
-  return Object.hasOwn(configs, name) ? configs[name] : undefined;
-}
-
 /** A project's own servers. An entry without a transport only switches the environment's server. */
-export function projectMcpServerConfigs(
+function projectMcpServerConfigs(
   settings: Pick<ServerSettings, "projectSettingsOverrides"> | null,
   projectId: ProjectId,
 ): Readonly<Record<string, McpServerConfig & Pick<McpServerProjectOverride, "eager">>> {
@@ -94,7 +52,7 @@ export function projectMcpServerConfigs(
 }
 
 /** Saves one server: a project's own, or the environment's without `projectId`. */
-export const saveMcpServerPatch = (
+const saveMcpServerPatch = (
   name: string,
   server: McpServerConfig & Pick<McpServerProjectOverride, "eager">,
   projectId: ProjectId | undefined,
@@ -242,48 +200,6 @@ export function mcpFailuresInScope(
 export const mcpFailureKey = ({ instanceId, name, definedBy, projectId }: McpServerFailure) =>
   JSON.stringify([instanceId, name, definedBy, projectId]);
 
-/** Where Remove takes a server from: an agent's own config stays, so there it's turned off. */
-export type McpServerSource =
-  | "agent"
-  | { readonly transport: McpServerTransport; readonly projectId?: ProjectId };
-
-/** The client's commands for one environment, as removing and saving a server use them. */
-export interface McpServerCommands {
-  readonly signOut: (input: McpGatewaySignOutInput) => Promise<AtomCommandResult<unknown, unknown>>;
-  readonly save: (patch: ServerSettingsPatch) => Promise<AtomCommandResult<unknown, unknown>>;
-}
-
-/** Signs out of a server at an address, then removes it; a failed sign-out keeps the server. */
-export async function removeMcpServer(
-  name: string,
-  source: McpServerSource,
-  { signOut, save }: McpServerCommands,
-): Promise<AtomCommandResult<unknown, unknown>> {
-  // Only servers that accept this patch report the failures an agent's server is removed from.
-  if (source === "agent") return save({ setAgentMcpServerOff: { name, off: true } });
-  if (source.transport.type === "http") {
-    const result = await signOut({ server: name, removingFrom: source.projectId ?? null });
-    if (result._tag === "Failure") return result;
-  }
-  return save(
-    source.projectId
-      ? { removeProjectMcpServer: { projectId: source.projectId, name } }
-      : { mcpServers: { [name]: null } },
-  );
-}
-
-/** What the Remove confirmation says will happen. */
-export function removeMcpServerCopy(source: McpServerSource): string {
-  if (source === "agent") {
-    return msg(
-      "Agents in X Code will stop loading this server. The original config stays in place. You can turn it back on under Your agents' own servers.",
-    );
-  }
-  return source.transport.type === "http"
-    ? msg("X Code signs out unless another configuration uses this sign-in.")
-    : msg("Agents stop getting it from X Code.");
-}
-
 /**
  * The environment's checkouts by project id. A project with several there is named by folder, since
  * its name doesn't tell them apart.
@@ -308,132 +224,6 @@ export function projectCheckouts(
       );
     }),
   );
-}
-
-/**
- * The gateway being off is stated once for the section, so rows still group by whether X Code
- * holds a sign-in or can sign in once the gateway is on.
- */
-export function classifyMcpServerGroup(server: McpGatewayServer): McpServerGroup {
-  if (server.signIn === "signed-in") return "signed-in";
-  const unavailable = server.unavailable === "labs-off" ? undefined : server.unavailable;
-  return server.signIn === "signed-out" && unavailable === undefined ? "needs-sign-in" : "other";
-}
-
-export const offersMcpSignIn = (server: McpGatewayServer) =>
-  server.signIn === "signed-out" && server.unavailable === undefined;
-
-/**
- * Short row status when the group heading alone doesn't explain the server's state.
- * Active signed-in and needs-sign-in rows return null so the address can use the full width.
- */
-export function mcpServerNote(
-  server: McpGatewayServer,
-  config: McpServerConfig | undefined,
-): McpServerNote | null {
-  if (server.notMoved !== undefined)
-    return { kind: "not-moved", tone: "warning", notMoved: server.notMoved };
-  if (server.signIn === "signed-in") {
-    switch (server.unavailable) {
-      case "turned-off":
-        return { kind: "signed-in-turned-off", tone: "warning" };
-      case "runs-locally":
-        return { kind: "signed-in-local", tone: "warning" };
-      case "insecure-address":
-        return { kind: "signed-in-insecure", tone: "warning" };
-      case "labs-off":
-      default:
-        return null;
-    }
-  }
-
-  if (classifyMcpServerGroup(server) === "needs-sign-in") return null;
-
-  switch (server.unavailable) {
-    case "turned-off":
-      return { kind: "turned-off", tone: "muted" };
-    case "runs-locally":
-      return { kind: "local", tone: "ready" };
-    case "insecure-address":
-      return { kind: "insecure", tone: "warning" };
-    case "labs-off":
-    default:
-      if (server.signIn === "unreachable") {
-        return { kind: "unreachable", tone: "error", unreachableReason: server.unreachableReason };
-      }
-      if (server.signIn === "no-sign-in") {
-        return config?.transport.type === "http" && config.transport.headers.length > 0
-          ? { kind: "headers", tone: "ready" }
-          : { kind: "no-sign-in", tone: "ready" };
-      }
-      return null;
-  }
-}
-
-function serverSortRank(server: McpGatewayServer): number {
-  if (server.signIn === "signed-in") {
-    return server.unavailable === undefined || server.unavailable === "labs-off" ? 0 : 1;
-  }
-  switch (server.unavailable) {
-    case "turned-off":
-      return 3;
-    case "insecure-address":
-      return 2;
-    case "runs-locally":
-      return 1;
-    case "labs-off":
-    default:
-      return server.signIn === "unreachable" ? 0 : 1;
-  }
-}
-
-export function groupMcpServers(servers: ReadonlyArray<McpGatewayServer>): {
-  readonly groups: ReadonlyArray<GroupedMcpServers>;
-  readonly showGroupHeaders: boolean;
-} {
-  const buckets = new Map<McpServerGroup, Array<McpGatewayServer>>();
-  for (const server of servers) {
-    const group = classifyMcpServerGroup(server);
-    const list = buckets.get(group);
-    if (list) list.push(server);
-    else buckets.set(group, [server]);
-  }
-
-  const groups: Array<GroupedMcpServers> = [];
-  for (const group of MCP_SERVER_GROUPS) {
-    const list = buckets.get(group);
-    if (!list || list.length === 0) continue;
-    groups.push({
-      group,
-      servers: [...list].sort(
-        (left, right) =>
-          serverSortRank(left) - serverSortRank(right) || left.name.localeCompare(right.name),
-      ),
-    });
-  }
-
-  const showGroupHeaders =
-    groups.length > 1 || (groups.length === 1 && groups[0]!.group !== "other");
-  return { groups, showGroupHeaders };
-}
-
-/** Which OAuth-backed servers are affected while the MCP gateway switch is off. */
-export function gatewayOffImpact(
-  enabled: boolean,
-  servers: ReadonlyArray<McpGatewayServer>,
-): "sign-in-and-use" | "sign-in" | "use" | null {
-  if (enabled) return null;
-  let hasSignedIn = false;
-  let hasSignedOut = false;
-  for (const server of servers) {
-    if (server.unavailable !== "labs-off") continue;
-    if (server.signIn === "signed-in") hasSignedIn = true;
-    else if (server.signIn === "signed-out") hasSignedOut = true;
-  }
-  if (hasSignedIn && hasSignedOut) return "sign-in-and-use";
-  if (hasSignedOut) return "sign-in";
-  if (hasSignedIn) return "use";
-  return null;
 }
 
 const variablesOf = (transport: McpServerTransport) =>
@@ -494,16 +284,7 @@ export function isAgentMcpServerInXcode(
   );
 }
 
-/** Whether the user picks which command servers start with every session. Without the gateway all do. */
-export const canSetMcpStartup = (
-  settings: Pick<ServerSettings, "mcpGatewayEnabled"> | null | undefined,
-  policy: ManagedPolicySummary | undefined,
-) =>
-  settings?.mcpGatewayEnabled === true &&
-  policy?.limits?.mcpGateway !== false &&
-  !isManagedSettingPath(policy, "eagerMcpServers");
-
-/** Short label for the From column, using project folder names instead of full paths. */
+/** The agents that load a server, using project folder names instead of full paths. */
 export function formatAgentSourcesCompact(sources: ReadonlyArray<AgentMcpServerSource>): string {
   const labels: Array<string> = [];
   const seen = new Set<string>();
@@ -535,92 +316,4 @@ export function formatAgentSourcesDetail(sources: ReadonlyArray<AgentMcpServerSo
     }
   }
   return lines.join("\n");
-}
-
-export const MCP_SERVER_GROUP_LABELS: Readonly<Record<McpServerGroup, string | Msg>> = {
-  "signed-in": msg({ context: "MCP server group heading" })`Signed in`,
-  "needs-sign-in": msg({ context: "MCP server group heading" })`Needs sign-in`,
-  other: msg({ context: "MCP server group heading" })`Other servers`,
-};
-
-export const GATEWAY_OFF_MESSAGES: Readonly<
-  Record<NonNullable<ReturnType<typeof gatewayOffImpact>>, string | Msg>
-> = {
-  "sign-in": msg("The MCP gateway is off, so you can't sign in here."),
-  use: msg("The MCP gateway is off, so agents don't use these sign-ins."),
-  "sign-in-and-use": msg("The MCP gateway is off. Turn it on in Labs to use sign-ins here."),
-};
-
-/** A row note's short label and the full explanation behind it. */
-export function mcpServerNoteCopy(
-  note: McpServerNote,
-  /** One of a project's own servers, which only that project's agents get. */
-  project: boolean,
-): { readonly label: string | Msg; readonly detail: string | Msg } {
-  switch (note.kind) {
-    case "not-moved":
-      return {
-        label: msg({ context: "MCP server not moved to Resources" })`Not moved`,
-        detail: NOT_MOVED_REASONS[note.notMoved ?? "failed"],
-      };
-    case "signed-in-turned-off":
-      return {
-        label: msg({ context: "MCP server status" })`Turned off`,
-        detail: msg("Turned off in settings. X Code still holds its sign-in."),
-      };
-    case "signed-in-local":
-      return {
-        label: msg({ context: "MCP server runs locally as a command" })`Local`,
-        detail: msg("Runs on this machine. X Code still holds its sign-in."),
-      };
-    case "signed-in-insecure":
-      return {
-        label: msg({ context: "MCP server uses unencrypted HTTP" })`Plain HTTP`,
-        detail: msg(
-          "Plain HTTP to another machine; X Code won't send it a sign-in. X Code still holds its sign-in.",
-        ),
-      };
-    case "unreachable":
-      if (note.unreachableReason === "untrusted-certificate") {
-        return {
-          label: msg({ context: "MCP server status" })`Untrusted certificate`,
-          detail: msg(
-            "X Code couldn't verify the MCP server's TLS certificate when checking for sign-in. If you use a private CA, set NODE_EXTRA_CA_CERTS to its PEM file and restart the X Code server.",
-          ),
-        };
-      }
-      return {
-        label: msg({ context: "MCP server did not answer" })`Unreachable`,
-        detail: msg("Couldn't reach it to check for a sign-in."),
-      };
-    case "headers":
-      return {
-        label: msg({ context: "MCP server authenticates via custom HTTP headers" })`Uses headers`,
-        detail: project
-          ? msg("Uses the headers set here. Every agent in this project gets it.")
-          : msg("Uses the headers set here. Every agent gets it."),
-      };
-    case "no-sign-in":
-      return {
-        label: msg({ context: "MCP server needs no OAuth sign-in" })`No sign-in`,
-        detail: project
-          ? msg("Needs no sign-in. Every agent in this project gets it.")
-          : msg("Needs no sign-in. Every agent gets it."),
-      };
-    case "local":
-      return {
-        label: msg({ context: "MCP server runs locally as a command" })`Local`,
-        detail: msg("Runs on this machine."),
-      };
-    case "insecure":
-      return {
-        label: msg({ context: "MCP server uses unencrypted HTTP" })`Plain HTTP`,
-        detail: msg("Plain HTTP to another machine; X Code won't send it a sign-in."),
-      };
-    case "turned-off":
-      return {
-        label: msg({ context: "MCP server status" })`Turned off`,
-        detail: msg("Turned off in settings."),
-      };
-  }
 }

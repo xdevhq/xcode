@@ -176,8 +176,6 @@ export type ClaudeAgentSdkQueryOptions = Omit<
 
 export interface ClaudeAgentSdkQueryOpenInput {
   readonly onCatalogEndpointAcknowledged?: Effect.Effect<void>;
-  readonly forgetMcpTimeouts?: () => void;
-  readonly retryMcpInBackground?: (name: string) => boolean;
   readonly mcpSession?: McpHarnessSessionConfig | undefined;
   readonly resume?: true;
   /** A helper process beside the thread's agent: Force stop and OOM reports keep the agent's. */
@@ -207,9 +205,6 @@ export interface ClaudeAgentSdkQuerySession {
   readonly backgroundTasks: (
     toolUseId: string,
   ) => Effect.Effect<boolean, ClaudeAgentSdkQueryRunnerError>;
-  readonly lostStdioRoute?: () => boolean;
-  readonly retriedMcpServers?: ReadonlyArray<string>;
-  readonly failedStdio?: () => ReadonlyArray<string>;
   readonly mcpServerStatus: Effect.Effect<
     ReadonlyArray<ClaudeMcpServerStatus>,
     ClaudeAgentSdkQueryRunnerError
@@ -254,8 +249,6 @@ export interface ClaudeAgentSdkQuerySession {
    * Closing this process ends it. Scans the host's ports, so ask only before closing.
    */
   readonly hasListeningServer: Effect.Effect<boolean>;
-  /** User MCP servers left out after Claude never finished registering them. */
-  readonly unavailableMcpServers?: ReadonlyArray<string>;
 }
 
 export class ClaudeAgentSdkQueryRunnerError extends Schema.TaggedError<ClaudeAgentSdkQueryRunnerError>()(

@@ -131,7 +131,6 @@ const ev = (
 const externalMcpRules = [
   rule("xcode-*", "*", "deny"),
   rule("xcode-c26f2f1fb6fbbcc2_*", "*", "allow"),
-  rule("xcu-*", "*", "deny"),
 ];
 const automationRules = [
   rule("automation_create", "*", "deny"),
@@ -4713,49 +4712,18 @@ it.layer(testLayer)("OpenCode2 adapter", (it) => {
     }),
   );
 
-  it.effect("keeps a thread's own MCP servers and skill switches in step with settings", () =>
+  it.effect("applies a thread's skill switches from its next turn", () =>
     Effect.gen(function* () {
       const mcp = yield* McpHarnessSessions.McpHarnessSessions;
       yield* Effect.addFinalizer(() => mcp.clear(threadId));
-      const uMcp = (s: string) => `xcu-c26f2f1f-${s}`;
-      const setTools = (servers: ReadonlyArray<string>, disabledSkills: ReadonlyArray<string>) =>
-        setMcpSession(mcp, {
-          servers: servers.map((name) => ({
-            name,
-            transport: { type: "http" as const, url: `https://${name}.example/mcp`, headers: [] },
-          })),
-          disabledSkills,
-          fingerprint: [...servers, ...disabledSkills].join(","),
-        });
-      const rulesOut = (
-        servers: ReadonlyArray<string>,
-        disabled: ReadonlyArray<string>,
-        stale: ReadonlyArray<string> = [],
-      ) =>
+      const setSkillsOff = (disabledSkills: ReadonlyArray<string>) =>
+        setMcpSession(mcp, { disabledSkills, fingerprint: disabledSkills.join(",") });
+      const rulesOut = (skillsOff: ReadonlyArray<string>) =>
         req("session.update", {
           sessionID: SESSION,
-          permissions: [
-            ...externalT3Rules,
-            ...[
-              ...servers.map((s) => rule(`${uMcp(s)}_*`, "*", "allow")),
-              ...stale.map((s) => rule(`${uMcp(s)}_*`, "*", "deny")),
-            ].toSorted((x, y) => x.action.length - y.action.length),
-            ...disabled.map((s) => rule("skill", s, "deny")),
-          ],
+          permissions: [...externalT3Rules, ...skillsOff.map((s) => rule("skill", s, "deny"))],
         });
-      const addMcp = (s: string, res?: unknown) =>
-        req(
-          "mcp.add",
-          {
-            server: uMcp(s),
-            "location[directory]": WORK,
-            config: { type: "remote", url: `https://${s}.example/mcp`, disabled: true },
-          },
-          res,
-        );
-      const rmMcp = (s: string, res: unknown = null) =>
-        req("mcp.remove", { server: uMcp(s), "location[directory]": WORK }, res);
-      yield* setTools(["docs", "docs_wiki"], ["grill-me"]);
+      yield* setSkillsOff(["grill-me"]);
       const harness = yield* openHarness(
         [
           ...opening,
@@ -4765,13 +4733,7 @@ it.layer(testLayer)("OpenCode2 adapter", (it) => {
             sessionInfo({ permissions: externalT3Rules }),
           ),
           ...openRequests(),
-          ...rulesOut(["docs", "docs_wiki"], ["grill-me"]),
-          ...addMcp("docs"),
-          ...addMcp("docs_wiki"),
-          ...listMcp(uMcp("docs"), "disabled"),
-          // Still up from before X restarted. Connecting it would restart it.
-          ...listMcp(uMcp("docs_wiki"), "connected"),
-          ...req("mcp.connect", { server: uMcp("docs"), "location[directory]": WORK }),
+          ...rulesOut(["grill-me"]),
           ...req("session.instructions.entry.put", {
             sessionID: SESSION,
             key: "xcode",
@@ -4779,133 +4741,19 @@ it.layer(testLayer)("OpenCode2 adapter", (it) => {
           }),
           ...promptSeq(),
           execOk(),
-          ...rulesOut(["docs"], ["grill-me"], ["docs_wiki"]),
-          ...rmMcp("docs_wiki", { status: 500, body: { message: "busy" } }),
-          ...addMcp("docs"),
-          ...listMcp(uMcp("docs"), "failed"),
-          ...req("mcp.connect", { server: uMcp("docs"), "location[directory]": WORK }),
-          ...promptSeq("<any>", PROMPT_ID),
-          ...reconnected({}, "succeeded"),
-          ...reqData("session.get", { sessionID: SESSION }, sessionInfo()),
-          ...rmMcp("docs_wiki"),
-          // One lost answer to an add and one to a list do not leave the server disabled.
-          ...addMcp("docs", { status: 500, body: { message: "busy" } }),
-          ...addMcp("docs"),
-          ...req("mcp.list", "<any>", { status: 500, body: { message: "busy" } }),
-          ...addMcp("docs"),
-          ...listMcp(uMcp("docs"), "disabled"),
-          ...req("mcp.connect", { server: uMcp("docs"), "location[directory]": WORK }),
+          ...rulesOut([]),
           ...promptSeq(),
           execOk(),
-          ...rmMcp("docs", { status: 500, body: { message: "busy" } }),
-          ...rmMcp("docs"),
         ],
         { external: true },
       );
       const thread = yield* harness.ensureThread({
         existingHarnessThread: baseHarnessThread(yield* DateTime.now),
       });
-      for (const servers of [["docs", "docs_wiki"], ["docs"], ["docs"]]) {
-        yield* setTools(servers, ["grill-me"]);
-        const started = yield* thread.startTurn("hi").pipe(Effect.forkScoped);
-        yield* TestClock.adjust("250 millis");
-        assert.equal((yield* (yield* Fiber.join(started)).awaitTerminal()).status, "completed");
-      }
-      yield* harness.session.unloadThread!({ harnessThread: thread.currentHarnessThread() });
+      assert.equal((yield* thread.turn("hi")).terminal.status, "completed");
+      yield* setSkillsOff([]);
+      assert.equal((yield* thread.turn("hi")).terminal.status, "completed");
     }),
-  );
-
-  it.effect(
-    "starts each user MCP server on its own, so one that hangs holds up no other and only one turn",
-    () =>
-      Effect.gen(function* () {
-        const mcp = yield* McpHarnessSessions.McpHarnessSessions;
-        yield* Effect.addFinalizer(() => mcp.clear(threadId));
-        const uMcp = (s: string) => `xcu-c26f2f1f-${s}`;
-        const servers = ["alpha", "beta", "gamma"];
-        yield* setMcpSession(mcp, {
-          servers: servers.map((name) => ({
-            name,
-            transport: { type: "http" as const, url: `https://${name}.example/mcp`, headers: [] },
-          })),
-          disabledSkills: [],
-          fingerprint: servers.join(","),
-        });
-        const target = (s: string) => ({ server: uMcp(s), "location[directory]": WORK });
-        const add = (s: string) =>
-          req("mcp.add", {
-            ...target(s),
-            config: { type: "remote", url: `https://${s}.example/mcp`, disabled: true },
-          });
-        const addAlpha = yield* Deferred.make<void>();
-        const othersRemoved = yield* Deferred.make<void>();
-        let unloading = false;
-        const harness = yield* openHarness(
-          [
-            ...opening,
-            ...reqData(
-              "session.get",
-              { sessionID: SESSION },
-              sessionInfo({ permissions: externalT3Rules }),
-            ),
-            ...openRequests(),
-            ...req("session.update", {
-              sessionID: SESSION,
-              permissions: [
-                ...externalT3Rules,
-                ...servers
-                  .map((s) => rule(`${uMcp(s)}_*`, "*", "allow"))
-                  .toSorted((x, y) => x.action.length - y.action.length),
-              ],
-            }),
-            // OpenCode is slow to add alpha, and beta hangs.
-            ...servers.flatMap((s) => add(s)),
-            ...listMcp(uMcp("beta"), "disabled"),
-            ...listMcp(uMcp("gamma"), "disabled"),
-            ...req("mcp.connect", target("beta"), "<hang>"),
-            ...req("mcp.connect", target("gamma")),
-            ...req("session.instructions.entry.put", {
-              sessionID: SESSION,
-              key: "xcode",
-              value: "<any>",
-            }),
-            ...promptSeq(),
-            execOk(),
-            // Alpha and beta are still starting.
-            ...add("gamma"),
-            ...listMcp(uMcp("gamma"), "connected"),
-            ...promptSeq(),
-            execOk(),
-            // OpenCode answers 404 to a removal that overtakes the add and then registers alpha,
-            // so alpha's removal waits for its add.
-            ...["beta", "gamma", "alpha"].flatMap((s) => req("mcp.remove", target(s))),
-          ],
-          {
-            external: true,
-            beforeResponse: (path) =>
-              path.endsWith("/xcu-c26f2f1f-alpha")
-                ? Deferred.await(addAlpha)
-                : unloading && path.endsWith("/xcu-c26f2f1f-gamma")
-                  ? Deferred.succeed(othersRemoved, undefined)
-                  : Effect.void,
-          },
-        );
-        const thread = yield* harness.ensureThread({
-          existingHarnessThread: baseHarnessThread(yield* DateTime.now),
-        });
-        for (const wait of ["6 seconds", "0 millis"] as const) {
-          const started = yield* thread.startTurn("hi").pipe(Effect.forkScoped);
-          yield* TestClock.adjust(wait);
-          assert.equal((yield* (yield* Fiber.join(started)).awaitTerminal()).status, "completed");
-        }
-        unloading = true;
-        const unloaded = yield* harness.session.unloadThread!({
-          harnessThread: thread.currentHarnessThread(),
-        }).pipe(Effect.forkScoped({ startImmediately: true }));
-        yield* Deferred.await(othersRemoved);
-        yield* Deferred.succeed(addAlpha, undefined);
-        yield* Fiber.join(unloaded);
-      }),
   );
 
   it.effect.each([false, true])(
@@ -6069,7 +5917,6 @@ it.layer(testLayer)("OpenCode2 adapter", (it) => {
               rule("*", "*", "allow"),
               rule("xcode-*", "*", "deny"),
               rule("xcode-7c81f4ba96860743_*", "*", "allow"),
-              rule("xcu-*", "*", "deny"),
               browserRule,
               ...automationRules,
             ],

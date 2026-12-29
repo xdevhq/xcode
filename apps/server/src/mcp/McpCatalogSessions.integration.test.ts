@@ -210,7 +210,6 @@ const askedLayer = Layer.effect(
   McpSignInNotices,
   Effect.map(Asked, (asked) =>
     McpSignInNotices.of({
-      announce: () => Effect.void,
       announceCatalog: (threadId, target, refused) =>
         Effect.sync(() => void asked.push({ threadId, refused, ...target })),
     }),
@@ -444,7 +443,7 @@ it.live("a deleted thread neither blocks other threads nor keeps a removed serve
 const connectAgent = Effect.fn("McpCatalogSessions.connectAgent")(function* (running: ThreadId) {
   const sessions = yield* McpHarnessSessions;
   const services = yield* Effect.context<
-    McpSessionRegistry | McpCatalogGateway.McpCatalogGateway
+    McpSessionRegistry | McpCatalogGateway.McpCatalogGateway | ServerSettings.ServerSettingsService
   >();
   const web = yield* Effect.acquireRelease(
     Effect.sync(() =>

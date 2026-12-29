@@ -261,7 +261,7 @@ export const canImportAgentServer = (server: AgentMcpServer): boolean => {
   );
 };
 
-/** What importing leaves behind; unlike Settings → Tools, Resources keeps the working folder. */
+/** What importing leaves behind; Resources keeps the working folder. */
 export const agentServerLeftOut = ({ dropped, cwd }: AgentMcpServer): ReadonlyArray<string> =>
   cwd === undefined ? dropped : dropped.filter((setting) => setting !== "cwd");
 
@@ -1008,3 +1008,8 @@ export function mcpToggleOperation(input: {
     },
   };
 }
+
+export const STARTUP_LABEL = msg("Start with every session");
+export const STARTUP_HINT = msg(
+  "Agents otherwise start it when they first use one of its tools. Turn this on for a server that watches files or opens a port.",
+);

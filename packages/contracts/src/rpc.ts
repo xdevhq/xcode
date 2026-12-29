@@ -159,12 +159,7 @@ import {
   OrchestrationV2SearchThreadsResult,
 } from "./orchestrationV2.ts";
 import { OrchestrationDispatchCommandError } from "./orchestrationDispatch.ts";
-import {
-  AgentMcpServers,
-  AgentToolsList,
-  AgentToolsListError,
-  AgentToolsListInput,
-} from "./agentTools.ts";
+import { AgentMcpServers } from "./agentTools.ts";
 import {
   McpAppCallToolInput,
   McpAppCallToolResult,
@@ -398,14 +393,8 @@ import {
   HarnessMcpSignInError,
   HarnessMcpSignInStartInput,
   HarnessMcpSignInStartResult,
-  McpGatewayServerInput,
-  McpGatewaySignOutInput,
-  McpGatewayServers,
   McpServersNotMoved,
-  McpGatewayServersInput,
   McpServerIcons,
-  McpGatewaySignInCompleteInput,
-  McpGatewaySignInStartResult,
   HarnessUploadFeedbackError,
   HarnessUploadFeedbackInput,
   HarnessUploadFeedbackResult,
@@ -845,11 +834,7 @@ export const WS_METHODS = {
 
   harnessUploadFeedback: "provider.uploadFeedback",
   harnessMcpSignInStart: "provider.mcpSignIn.start",
-  mcpGatewayServers: "mcpGateway.servers",
   mcpServerIcons: "mcpGateway.serverIcons",
-  mcpGatewaySignInStart: "mcpGateway.signIn.start",
-  mcpGatewaySignInComplete: "mcpGateway.signIn.complete",
-  mcpGatewaySignOut: "mcpGateway.signOut",
   harnessMcpSignInComplete: "provider.mcpSignIn.complete",
   harnessAuthStart: "provider.auth.start",
   harnessConsumeResetCredit: "provider.consumeResetCredit",
@@ -961,7 +946,6 @@ export const WS_METHODS = {
   serverProbe: "server.probe",
   serverGetConfig: "server.getConfig",
   serverRefreshHarnesses: "server.refreshHarnesses",
-  toolsList: "tools.list",
   toolsAgentMcpServers: "tools.agentMcpServers",
   serverGetHarnessRuntimeModeLimits: "server.getHarnessRuntimeModeLimits",
   serverUpdateHarness: "server.updateHarness",
@@ -1334,12 +1318,6 @@ const WsServerCommitDesktopUpdateRpc = Rpc.make(WS_METHODS.serverCommitDesktopUp
   payload: DesktopUpdateCommitInput,
   success: ServerSelfUpdateResult,
   error: Schema.Union([ServerSelfUpdateError, EnvironmentAuthorizationError]),
-});
-
-const WsToolsListRpc = Rpc.make(WS_METHODS.toolsList, {
-  payload: AgentToolsListInput,
-  success: AgentToolsList,
-  error: Schema.Union([AgentToolsListError, ServerSettingsError, EnvironmentAuthorizationError]),
 });
 
 /** Servers the environment's agents load from their own configs, ready to add to X's list. */
@@ -2479,34 +2457,10 @@ const WsHarnessMcpSignInCompleteRpc = Rpc.make(WS_METHODS.harnessMcpSignInComple
   error: Schema.Union([HarnessMcpSignInError, EnvironmentAuthorizationError]),
 });
 
-const WsMcpGatewayServersRpc = Rpc.make(WS_METHODS.mcpGatewayServers, {
-  payload: McpGatewayServersInput,
-  success: McpGatewayServers,
-  error: Schema.Union([ServerSettingsError, EnvironmentAuthorizationError]),
-});
-
 const WsMcpServerIconsRpc = Rpc.make(WS_METHODS.mcpServerIcons, {
   payload: Schema.Struct({}),
   success: McpServerIcons,
   error: Schema.Union([ServerSettingsError, EnvironmentAuthorizationError]),
-});
-
-const WsMcpGatewaySignInStartRpc = Rpc.make(WS_METHODS.mcpGatewaySignInStart, {
-  payload: McpGatewayServerInput,
-  success: McpGatewaySignInStartResult,
-  error: Schema.Union([HarnessMcpSignInError, EnvironmentAuthorizationError]),
-});
-
-const WsMcpGatewaySignInCompleteRpc = Rpc.make(WS_METHODS.mcpGatewaySignInComplete, {
-  payload: McpGatewaySignInCompleteInput,
-  success: HarnessMcpSignInCompleteResult,
-  error: Schema.Union([HarnessMcpSignInError, EnvironmentAuthorizationError]),
-});
-
-const WsMcpGatewaySignOutRpc = Rpc.make(WS_METHODS.mcpGatewaySignOut, {
-  payload: McpGatewaySignOutInput,
-  success: Schema.Void,
-  error: Schema.Union([HarnessMcpSignInError, EnvironmentAuthorizationError]),
 });
 
 const WsSubscribeVcsBranchRpc = Rpc.make(WS_METHODS.subscribeVcsBranch, {
@@ -3780,7 +3734,6 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerProbeRpc,
   WsServerGetConfigRpc,
   WsServerRefreshHarnessesRpc,
-  WsToolsListRpc,
   WsToolsAgentMcpServersRpc,
   WsServerUpdateHarnessRpc,
   WsHarnessConsumeResetCreditRpc,
@@ -4020,11 +3973,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsHarnessUploadFeedbackRpc,
   WsHarnessMcpSignInStartRpc,
   WsHarnessMcpSignInCompleteRpc,
-  WsMcpGatewayServersRpc,
   WsMcpServerIconsRpc,
-  WsMcpGatewaySignInStartRpc,
-  WsMcpGatewaySignInCompleteRpc,
-  WsMcpGatewaySignOutRpc,
   WsSubscribeVcsStatusRpc,
   WsSubscribeVcsBranchRpc,
   WsVcsRefreshBranchRpc,

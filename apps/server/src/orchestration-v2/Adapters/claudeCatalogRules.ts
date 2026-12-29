@@ -45,7 +45,7 @@ export const isClaudeServerNamed = (name: string, catalogServer: string): boolea
  * What the user's rules for a server say about one of its tools in Resources, where Claude knows it
  * as `mcp__xcode_catalog__<server>__<tool>`. Rules stay written as `mcp__<server>__<tool>`: that
  * is the tool's name wherever the server is set up in Claude itself, and was its name while the
- * server was kept in Settings → Tools.
+ * server was kept in settings.json.
  */
 export function claudeCatalogToolDecision(
   toolName: string,

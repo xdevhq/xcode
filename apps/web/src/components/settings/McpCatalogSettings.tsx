@@ -71,6 +71,8 @@ import {
   mcpCatalogRowLock,
   mcpCredentialText,
   newRegisteredClient,
+  STARTUP_HINT,
+  STARTUP_LABEL,
   withMcpCredentialSource,
   withMcpCredentialText,
   type McpCatalogRow,
@@ -79,7 +81,6 @@ import {
   type McpOverrideFields,
   type McpServerForm,
 } from "@xcode/client-runtime/mcp-catalog-forms";
-import { STARTUP_HINT, STARTUP_LABEL } from "@xcode/client-runtime/mcp-server-form";
 import { McpImportDialog, McpImportNote } from "./McpImportDialog";
 import { matchesResourceQuery, type ResourceSettingsTarget } from "./resourceInventory";
 import { SettingsSection } from "./settingsLayout";

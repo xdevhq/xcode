@@ -15,7 +15,6 @@ import {
 import * as Schema from "effect/Schema";
 import { Tool, Toolkit } from "effect/ai";
 import * as ServerEnvironment from "../../../environment/ServerEnvironment.ts";
-import * as McpSignIn from "../../../mcpApps/McpSignIn.ts";
 import * as HostResources from "../../../resourceTelemetry/HostResources.ts";
 import * as ThreadCommandExecutor from "../../../orchestration-v2/ThreadCommandExecutor.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
@@ -48,7 +47,6 @@ const shared = {
     Settings.ServerSettingsService,
     ThreadCommandExecutor.ThreadCommandExecutor,
     HostResources.HostResources,
-    McpSignIn.McpSignIn,
   ],
 };
 const Machine = Schema.Struct({
@@ -138,6 +136,8 @@ const McpServersResult = Schema.Struct({
       ...mcpServerFields(McpValueRead).fields,
       /** The user signs in from the card their thread shows, or in Settings → Resources. */
       needsUserSignIn: Schema.optionalKey(Schema.Literal(true)),
+      /** Not used by any agent until the user fixes it in Settings → Resources, or it is saved here. */
+      notMoved: Schema.optionalKey(Schema.Literal(true)),
     }),
   ),
   // An empty project list alone reads as "nothing to switch off here".

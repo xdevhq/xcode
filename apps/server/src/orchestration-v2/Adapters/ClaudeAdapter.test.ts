@@ -84,9 +84,7 @@ import * as TestClock from "effect/testing/TestClock";
 
 import { attachmentRelativePath } from "../../attachmentStore.ts";
 import { agentTools, resolveAgentTools } from "../../mcp/resolveAgentTools.ts";
-import { StdioRoutes } from "../../mcp/StdioMcp.ts";
 import { claudeCatalogToolDecision } from "./claudeCatalogRules.ts";
-import { prepareClaudeStdio } from "./ClaudeStdio.ts";
 import { EnvironmentToolkit } from "../../mcp/toolkits/environment/tools.ts";
 import { HtmlToolkit } from "../../mcp/toolkits/html/tools.ts";
 import { MessageToolkit } from "../../mcp/toolkits/message/tools.ts";
@@ -487,99 +485,6 @@ const makeMcpSession = (
   ...overrides,
 });
 
-it.effect("keeps the newer MCP catalog across sessions and excludes echoed credentials", () =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-    const cwd = yield* fs.makeTempDirectoryScoped();
-    const directory = path.join(cwd, "lists");
-    const script = `
-      require("node:readline").createInterface({input:process.stdin}).on("line",line=>{
-        const {method,id,params}=JSON.parse(line);
-        if(method==="tools/call") console.log(JSON.stringify({method:"notifications/tools/list_changed"}));
-        const result=method==="initialize"?{capabilities:{tools:{listChanged:true}}}:{tools:[{name:params.name}]};
-        console.log(JSON.stringify({id,result}));
-      });`;
-    const command = process.execPath;
-    // Joined at runtime: secret scanners flag a literal URL with credentials and block pushes.
-    const url = `postgresql://${["user", "password"].join(":")}@host/db`;
-    const args = [
-      "-e",
-      script,
-      "--",
-      "--dsn=" + url,
-      "--header",
-      "Authorization: Bearer header-value",
-      "--env=API_KEY=env-value",
-    ];
-    const open = Effect.gen(function* () {
-      const routes = new StdioRoutes();
-      const env = Object.entries({
-        DEBUG: "1",
-        HEADLESS: "true",
-        LOG_LEVEL: "error",
-        API_KEY: "private-key",
-      }).map(([name, value]) => ({ name, value, sensitive: true }));
-      env.push({ name: "GITHUB_TOOLSETS", value: "repos", sensitive: false });
-      const prepared = yield* prepareClaudeStdio({
-        session: makeMcpSession(ThreadId.make("thread-catalog"), {
-          tools: {
-            servers: [{ name: "files", transport: { type: "stdio", command, args, env } }],
-            disabledSkills: [],
-            fingerprint: "test",
-          },
-        }),
-        options: {
-          cwd,
-          env: { HOME: cwd, NO_AUTH: "1", DISABLE_AUTH: "true" },
-          sessionId: "test-session",
-          model: "test",
-          tools: [],
-          permissionMode: "default",
-          mcpServers: { files: { command, args } },
-        },
-        directory,
-        routes,
-        unit: undefined,
-        spawn: undefined,
-        pid: () => undefined,
-      });
-      assert.isDefined(prepared);
-      yield* Effect.addFinalizer(() => Effect.sync(prepared.close));
-      const [route] = routes.values();
-      assert.isDefined(route);
-      const post = (method: string, name?: string) =>
-        route.handle(
-          "POST",
-          session,
-          Buffer.from(JSON.stringify({ method, id: 1, params: { name } })),
-        );
-      let session: string | undefined;
-      session = (yield* post("initialize")).headers["mcp-session-id"];
-      return post;
-    });
-    const first = yield* open;
-    const second = yield* open;
-    yield* second("tools/call");
-    yield* second("tools/list", "new");
-    yield* first("tools/list", "old");
-    const [file] = yield* fs.readDirectory(directory);
-    assert.isDefined(file);
-    assert.include(yield* fs.readFileString(path.join(directory, file)), '"name":"new"');
-    yield* first("tools/call");
-    yield* first("tools/list", "old");
-    assert.include(yield* fs.readFileString(path.join(directory, file)), '"name":"new"');
-    assert.isTrue(yield* fs.exists(path.join(directory, file + ".stale")));
-    const fresh = yield* open;
-    for (const secret of [url, "private-key", "header-value", "env-value"]) {
-      yield* fresh("tools/list", "repos");
-      assert.deepEqual(yield* fs.readDirectory(directory), [file]);
-      yield* fresh("tools/list", secret);
-      assert.deepEqual(yield* fs.readDirectory(directory), []);
-    }
-  }).pipe(Effect.provide(NodeServices.layer)),
-);
-
 describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () => {
   it.each([
     {
@@ -972,33 +877,10 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
     assert.equal(keyFor("/repos/api"), keyFor("/repos/api"));
   });
 
-  it("adds user servers and skill switches next to xcode, and reopens when they change", () => {
+  it("gives Claude X Code's servers and the switches from settings, and reopens when they change", () => {
     const threadId = ThreadId.make("thread-claude-user-tools");
     const mcpSession = makeMcpSession(threadId, {
       tools: {
-        servers: [
-          {
-            name: "supabase",
-            transport: {
-              type: "stdio",
-              command: "npx",
-              args: ["-y", "@supabase/mcp-server-supabase"],
-              env: [{ name: "SUPABASE_ACCESS_TOKEN", value: "token", sensitive: true }],
-            },
-          },
-          {
-            name: "gmail",
-            transport: {
-              type: "http",
-              url: "https://gmailmcp.googleapis.com/mcp/v1",
-              headers: [],
-              oauth: {
-                clientId: "client-id",
-                clientSecret: { value: "client-secret", sensitive: true },
-              },
-            },
-          },
-        ],
         disabledSkills: ["grill-me"],
         disabledAgentMcpServers: ["figma"],
         fingerprint: "a",
@@ -1013,21 +895,7 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
     });
     assert.deepEqual<unknown>(overrides, {
       allowedTools: [ClaudeAdapter.CLAUDE_XCODEAPP_MCP_TOOL_WILDCARD],
-      mcpServers: {
-        supabase: {
-          type: "stdio",
-          command: "npx",
-          args: ["-y", "@supabase/mcp-server-supabase"],
-          env: { SUPABASE_ACCESS_TOKEN: "token" },
-        },
-        gmail: {
-          type: "http",
-          url: "https://gmailmcp.googleapis.com/mcp/v1",
-          headers: {},
-          oauth: { clientId: "client-id", clientSecret: "client-secret" },
-        },
-        ...XCODEAPP_MCP_SERVERS,
-      },
+      mcpServers: XCODEAPP_MCP_SERVERS,
       sdkSettings: {
         skillOverrides: { "grill-me": "off" },
         deniedMcpServers: [{ serverName: "figma" }],
@@ -1037,7 +905,7 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
     const clearedKey = ClaudeAdapter.claudeEffectiveQueryPolicyKey(
       queryPolicy,
       ClaudeAdapter.claudeMcpQueryOverrides({
-        mcpSession: { ...mcpSession, tools: { servers: [], disabledSkills: [], fingerprint: "" } },
+        mcpSession: { ...mcpSession, tools: { disabledSkills: [], fingerprint: "" } },
         readOnlySandbox: false,
       }),
     );
@@ -1166,7 +1034,7 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
   });
 
   it.effect(
-    "sends append launch arguments after X instructions and merges --settings with user tools",
+    "sends append launch arguments after X instructions and merges --settings with skill switches",
     () =>
       Effect.gen(function* () {
         const fileSystem = yield* FileSystem.FileSystem;
@@ -1182,7 +1050,7 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
         );
 
         let openSeq = 0;
-        const openWith = (launchArgs: string, withUserTools = false) =>
+        const openWith = (launchArgs: string, withSkillOff = false) =>
           Effect.scoped(
             Effect.gen(function* () {
               const h = yield* makeClaudeHarness({
@@ -1190,16 +1058,10 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
                 settings: { ...DEFAULT_CLAUDE_SETTINGS, launchArgs },
                 runtimePolicy: { cwd },
               });
-              if (withUserTools) {
+              if (withSkillOff) {
                 yield* (yield* McpHarnessSessions.McpHarnessSessions).set(
                   makeMcpSession(h.threadId, {
                     tools: {
-                      servers: [
-                        {
-                          name: "docs",
-                          transport: { type: "stdio", command: "npx", args: ["docs-mcp"], env: [] },
-                        },
-                      ],
                       disabledSkills: ["grill-me"],
                       fingerprint: "a",
                     },
@@ -1222,7 +1084,7 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
         assert.isUndefined(appended.extraArgs?.["append-system-prompt-file"]);
         assert.equal(appended.extraArgs?.["system-prompt"], "Replacement");
 
-        // regression: #15073 --settings merges beneath X's settings and user tools
+        // regression: #15073 --settings merges beneath X's settings and skill switches
         const merged = yield* openWith(
           `--settings '{"skillOverrides":{"lint":"off"},"showThinkingSummaries":false}'`,
           true,
@@ -1230,9 +1092,6 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
         assert.deepInclude(merged.settings, {
           skillOverrides: { lint: "off", "grill-me": "off" },
           showThinkingSummaries: true,
-        });
-        assert.deepInclude(merged.mcpServers ?? {}, {
-          docs: { type: "stdio", command: "npx", args: ["docs-mcp"], env: {} },
         });
         assert.isUndefined(merged.extraArgs?.["settings"]);
 
@@ -1381,14 +1240,8 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
         url: "http://127.0.0.1:43123/mcp",
         headers: { Authorization: "Bearer dummy-mcp-credential" },
       };
-      const retry = {
-        type: "stdio" as const,
-        command: "tracker",
-        env: { KEY: "dummy-tracker-key" },
-      };
       const runner = yield* ClaudeAdapter.ClaudeAgentSdkQueryRunner;
       const session = yield* runner.open({
-        retryMcpInBackground: (name) => name === "tracker",
         threadId: ThreadId.make("thread-claude-mcp-channel"),
         harnessSessionId: HarnessSessionId.make("harness-session-claude-mcp-channel"),
         options: {
@@ -1399,7 +1252,7 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
             resume: false,
             cwd: null,
             environment: { PATH: "/usr/bin" },
-            mcpServers: { xcode: xcodeMcpServer, tracker: retry },
+            mcpServers: { xcode: xcodeMcpServer },
           }),
           pathToClaudeCodeExecutable: "/opt/claude/cli.js",
           spawnClaudeCodeProcess: spawn,
@@ -1412,13 +1265,12 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
       });
       assert.deepInclude(
         controlRequests.find((r) => Reflect.get(r, "subtype") === "initialize"),
-        { title: "Existing Xcode title", mcpServers: { tracker: retry } },
+        { title: "Existing Xcode title" },
       );
       const spawned = encodeJsonString(spawns);
       assert.notInclude(spawned, "--title");
       assert.notInclude(spawned, "--mcp-config");
       assert.notInclude(spawned, "dummy-mcp-credential");
-      assert.notInclude(spawned, "dummy-tracker-key");
     }).pipe(
       Effect.provide(ClaudeAdapter.layerQueryRunner.pipe(Layer.provide(PortScanner.layerTest))),
       Effect.provideService(
@@ -6368,56 +6220,8 @@ describe("ClaudeAdapter MCP apps, startup status & elicitations", () => {
     );
   });
 
-  it.effect("retries a timed-out MCP command until it connects or its wait expires", () =>
-    Effect.gen(function* () {
-      const h = yield* makeClaudeHarness({
-        query: {
-          mcp: {
-            mcpServerStatus: Effect.succeed([
-              { name: "docs", status: "failed", error: "connection timed out" },
-            ]),
-          },
-        },
-      });
-      yield* (yield* McpHarnessSessions.McpHarnessSessions).set(
-        makeMcpSession(h.threadId, {
-          tools: {
-            servers: [
-              { name: "docs", transport: { type: "stdio", command: "docs", args: [], env: [] } },
-            ],
-            disabledSkills: [],
-            fingerprint: "docs",
-          },
-        }),
-      );
-      const launch = Effect.fn(function* (status: "failed" | "connected", customWait = false) {
-        const environment = {
-          RUN: Redacted.make(String(h.claude.processCount())),
-          ...(customWait && { MCP_TIMEOUT: Redacted.make("10000") }),
-        };
-        yield* h.startTurn("Read docs", { runtimePolicy: { environment } });
-        const opened = h.claude.openedInputs().at(-1)!;
-        const retry = opened.retryMcpInBackground?.("docs") ?? false;
-        yield* h.claude.emitAndWait(
-          F.init({
-            claude_code_version: "2.1.326",
-            mcp_servers: [{ name: "docs", status }],
-          }),
-        );
-        yield* h.finishTurn();
-        return retry;
-      });
-      assert.isFalse(yield* launch("failed"));
-      assert.isFalse(yield* launch("failed", true));
-      assert.isTrue(yield* launch("connected"));
-      assert.isFalse(yield* launch("failed"));
-      yield* TestClock.adjust("15 minutes");
-      assert.isFalse(yield* launch("failed"));
-    }).pipe(Effect.provide(layerAdapterTest)),
-  );
-
   it.effect(
-    "reports configured MCP startup failures, distinguishes gateway sign-in, skips claude.ai, and refreshes across reopen",
+    "reports startup failures of Claude's own MCP servers, skips claude.ai, and refreshes across reopen",
     () =>
       Effect.gen(function* () {
         // Configured server needs-auth vs claude.ai connector
@@ -6452,64 +6256,6 @@ describe("ClaudeAdapter MCP apps, startup status & elicitations", () => {
                 signIn !== undefined,
               ]),
               [["linear", true]],
-            );
-          }),
-        ).pipe(Effect.provide(layerAdapterTest));
-
-        // Gateway sign-in vs generic MCP startup failure
-        yield* Effect.scoped(
-          Effect.gen(function* () {
-            const sessions = yield* McpHarnessSessions.McpHarnessSessions;
-            const h = yield* makeClaudeHarness({
-              query: {
-                mcp: {
-                  mcpServerStatus: Effect.succeed([
-                    { name: "logs", status: "failed" },
-                    { name: "other", status: "failed" },
-                  ]),
-                },
-              },
-            });
-            yield* sessions.set(
-              makeMcpSession(h.threadId, {
-                gatewaySignInRequired: (server) => Effect.succeed(server === "logs"),
-              }),
-            );
-            yield* h.startTurn("Read the logs");
-            yield* h.claude.emitAndWait(
-              F.init({
-                mcp_servers: [
-                  { name: "logs", status: "failed" },
-                  { name: "other", status: "failed" },
-                ],
-              }),
-            );
-            yield* h.finishTurn();
-            assert.deepEqual(
-              (yield* sessions.startupFailures).map(({ name, signIn }) => [
-                name,
-                signIn !== undefined,
-              ]),
-              [
-                ["logs", true],
-                ["other", false],
-              ],
-            );
-          }),
-        ).pipe(Effect.provide(layerAdapterTest));
-
-        // A server left out after a stalled registration is reported by name
-        yield* Effect.scoped(
-          Effect.gen(function* () {
-            const sessions = yield* McpHarnessSessions.McpHarnessSessions;
-            const h = yield* makeClaudeHarness({
-              query: { mcp: { unavailableMcpServers: ["offline"] } },
-            });
-            yield* h.startTurn("Plan the sprint");
-            yield* h.finishTurn("Planned");
-            assert.deepEqual(
-              (yield* sessions.startupFailures).map(({ name, canDisable }) => [name, canDisable]),
-              [["offline", true]],
             );
           }),
         ).pipe(Effect.provide(layerAdapterTest));
@@ -6566,20 +6312,13 @@ describe("ClaudeAdapter MCP apps, startup status & elicitations", () => {
       }),
   );
 
-  it.effect("does not report a startup failure for an MCP server removed during the turn", () =>
+  it.effect("does not report a startup failure for an MCP server turned off during the turn", () =>
     Effect.gen(function* () {
       const sessions = yield* McpHarnessSessions.McpHarnessSessions;
       const settings = yield* ServerSettings.ServerSettingsService;
-      const transport = { type: "stdio" as const, command: "mcp", args: [], env: [] };
-      yield* settings.updateSettings({
-        mcpServers: {
-          kept: { enabled: true, transport },
-          removed: { enabled: true, transport },
-        },
-      });
       const failed = [
         { name: "kept", status: "failed" as const },
-        { name: "removed", status: "failed" as const },
+        { name: "off", status: "failed" as const },
       ];
       const h = yield* makeClaudeHarness({
         query: { mcp: { mcpServerStatus: Effect.succeed(failed) } },
@@ -6589,7 +6328,7 @@ describe("ClaudeAdapter MCP apps, startup status & elicitations", () => {
       );
       yield* h.startTurn("Read docs");
       yield* h.claude.emitAndWait(F.init({ mcp_servers: failed }));
-      yield* settings.updateSettings({ mcpServers: { removed: null } });
+      yield* settings.updateSettings({ disabledAgentMcpServers: ["off"] });
       yield* h.finishTurn();
       assert.deepEqual(
         (yield* sessions.startupFailures).map(({ name }) => name),
@@ -10422,15 +10161,13 @@ describe("ClaudeAdapter background tasks, wakes, ScheduleWakeup, Monitor, Stop &
   );
 
   it.effect.each([
-    { change: "shutdown", rescheduled: false, firedAfter: "60 seconds" },
-    { change: "shutdown", rescheduled: true, firedAfter: "60 seconds" },
-    { change: "shutdown", rescheduled: false, firedAfter: "30 seconds" },
-    { change: "add server", rescheduled: false, firedAfter: "60 seconds" },
+    { rescheduled: false, firedAfter: "60 seconds" },
+    { rescheduled: true, firedAfter: "60 seconds" },
+    { rescheduled: false, firedAfter: "30 seconds" },
   ] as const)(
-    "ScheduleWakeup survives an MCP gateway change ($change, rescheduled=$rescheduled, after=$firedAfter)",
-    ({ change, rescheduled, firedAfter }) =>
+    "ScheduleWakeup survives a settings change that needs a new process (rescheduled=$rescheduled, after=$firedAfter)",
+    ({ rescheduled, firedAfter }) =>
       Effect.gen(function* () {
-        let changed = false;
         const fileSystem = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const configDir = yield* fileSystem.makeTempDirectoryScoped({
@@ -10440,17 +10177,9 @@ describe("ClaudeAdapter background tasks, wakes, ScheduleWakeup, Monitor, Stop &
         yield* fileSystem.makeDirectory(projectDir, { recursive: true });
         const h = yield* makeClaudeHarness({
           environment: { CLAUDE_CONFIG_DIR: configDir },
-          query: { mcp: { lostStdioRoute: () => changed && change === "shutdown" } },
         });
-        if (change === "add server") {
-          const session = makeMcpSession(h.threadId);
-          const transport = { type: "stdio", command: "files", args: [], env: [] } as const;
-          const updated = { ...session, tools: agentTools([{ name: "files", transport }], []) };
-          yield* (yield* McpHarnessSessions.McpHarnessSessions).set({
-            ...session,
-            refreshGatewayTools: () => Effect.succeed(changed ? updated : session),
-          });
-        }
+        const sessions = yield* McpHarnessSessions.McpHarnessSessions;
+        yield* sessions.set(makeMcpSession(h.threadId));
         yield* startScheduleWakeupTurn(h);
         assert.isTrue(backgroundWorkHoldsCompletion(h.publishedRoster()));
         assert.isTrue(yield* h.hasPendingBackgroundWork);
@@ -10474,7 +10203,7 @@ describe("ClaudeAdapter background tasks, wakes, ScheduleWakeup, Monitor, Stop &
           })}\n`,
         );
 
-        changed = true;
+        yield* sessions.set(makeMcpSession(h.threadId, { tools: agentTools(["lint"]) }));
         const refused = yield* h
           .startTurn("Read my files.", { harnessTurnOrdinal: 3 })
           .pipe(Effect.flip);
@@ -10525,9 +10254,9 @@ describe("ClaudeAdapter background tasks, wakes, ScheduleWakeup, Monitor, Stop &
           yield* h.startTurn("Read my files.", { harnessTurnOrdinal: 5 });
           assert.equal(h.claude.processCount(), 2);
           assert.equal(h.claude.latestOptions()?.resume, NATIVE_SESSION);
-          if (change === "add server") {
-            assert.include(h.claude.latestOptions()?.mcpServers?.files, { command: "files" });
-          }
+          assert.deepInclude(h.claude.latestOptions()?.settings, {
+            skillOverrides: { lint: "off" },
+          });
           yield* h.finishTurn();
         }
       }).pipe(Effect.provide(layerAdapterTest)),

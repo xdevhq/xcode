@@ -60,7 +60,6 @@ import {
   CodexSettings,
   isOrchestrationV2WorkActive,
   type OrchestrationV2GoalCommand,
-  mcpServerVariableRecord,
   OrchestrationV2HarnessGoal,
   parseGoalCommand,
   HarnessMcpSignInError,
@@ -117,7 +116,6 @@ import type {
   HarnessThreadId,
   HarnessTurnId,
   HarnessInstanceId,
-  ResolvedMcpServer,
   RuntimeMode,
 } from "@xcode/contracts";
 import * as CodexClient from "effect-codex-app-server/client";
@@ -1996,9 +1994,7 @@ function codexThreadRuntimeParams(input: {
     xcodeServer === undefined
       ? {}
       : {
-          // Override only X Code's servers so launch-argument MCP servers survive;
-          // the user's servers go in the same way, one key each.
-          ...codexUserMcpServers(tools.servers, threadId, input.mcpServerNames),
+          // Override only X Code's servers so launch-argument MCP servers survive.
           ...(mcpSession?.catalogEndpoint === undefined
             ? {}
             : {
@@ -2090,67 +2086,6 @@ function codexThreadRuntimeParams(input: {
           }),
     },
   };
-}
-
-// What Codex passes on to a command server; it keeps the rest of its environment to itself.
-// https://github.com/openai/codex/blob/main/codex-rs/rmcp-client/src/utils.rs
-const CODEX_MCP_SERVER_VARIABLES =
-  /^(?:HOME|LOGNAME|PATH|SHELL|USER|__CF_USER_TEXT_ENCODING|LANG|LC_ALL|TERM|TMPDIR|TZ|PATHEXT|COMSPEC|SYSTEMROOT|SYSTEMDRIVE|USERNAME|USERDOMAIN|USERPROFILE|HOMEDRIVE|HOMEPATH|PROGRAMFILES|PROGRAMFILES\(X86\)|PROGRAMW6432|PROGRAMDATA|LOCALAPPDATA|APPDATA|TEMP|TMP|POWERSHELL|PWSH)$/i;
-const codexMcpServerEnvironment = (environment: NodeJS.ProcessEnv): NodeJS.ProcessEnv =>
-  Object.fromEntries(
-    Object.entries(environment).filter(([name]) => CODEX_MCP_SERVER_VARIABLES.test(name)),
-  );
-
-/** The user's MCP servers as `mcp_servers.<name>` keys, which leave other servers alone. */
-function codexUserMcpServers(
-  servers: ReadonlyArray<ResolvedMcpServer>,
-  threadId: ThreadId | null,
-  codexServers: CodexMcpServerNames | undefined,
-): Record<string, Schema.Json> {
-  // Codex refuses a command and a URL merged under one name, so its own entry wins there.
-  const mergeable = servers.filter(
-    ({ name, transport }) =>
-      !codexServers?.all.includes(name) ||
-      codexServers.stdio.includes(name) === (transport.type === "stdio"),
-  );
-  return Object.fromEntries(
-    mergeable.map((server) => [
-      `mcp_servers.${server.name}`,
-      server.transport.type === "stdio"
-        ? {
-            command: server.transport.command,
-            args: [...server.transport.args],
-            env: {
-              ...mcpServerVariableRecord(server.transport.env),
-              ...(threadId === null
-                ? {}
-                : {
-                    ...(isBrowserMcpServer(server.transport) && !server.eager
-                      ? {}
-                      : { [PortScanner.AGENT_THREAD_ENV]: threadId }),
-                    [PortScanner.AGENT_MCP_SERVER_ENV]: "1",
-                  }),
-            },
-            ...(threadId !== null && isBrowserMcpServer(server.transport) && !server.eager
-              ? { startup_timeout_sec: ownStartLimit(threadId) }
-              : {}),
-          }
-        : {
-            url: server.transport.url,
-            http_headers: mcpServerVariableRecord(server.transport.headers),
-            ...(server.transport.oauth === undefined
-              ? {}
-              : {
-                  oauth: {
-                    client_id: server.transport.oauth.clientId,
-                    ...(server.transport.oauth.clientSecret?.value
-                      ? { client_secret: server.transport.oauth.clientSecret.value }
-                      : {}),
-                  },
-                }),
-          },
-    ]),
-  );
 }
 
 const decodeCodexResumeMetadata = Schema.decodeUnknownEffect(
@@ -2651,16 +2586,6 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
   const serverSettings = yield* ServerSettings.ServerSettingsService;
   // The elicitation handler shows X Code's own requests and passes on the person's answer to each.
   yield* mcpSessions.showsApprovalRequests(adapterOptions.instanceId);
-  const gatewaySignInRequired = (threadId: ThreadId, server: string) =>
-    mcpSessions
-      .read(threadId)
-      .pipe(
-        Effect.flatMap((session) =>
-          session?.gatewaySignInRequired === undefined
-            ? Effect.succeed(false)
-            : session.gatewaySignInRequired(server),
-        ),
-      );
   const { clientFactory, digest, fileSystem, idAllocator, serverConfig } = adapterOptions;
   const continuationRequests = adapterOptions.continuationRequests;
   const skillNamesByCwd = adapterOptions.skillNamesByCwd ?? new Map<string, ReadonlySet<string>>();
@@ -2922,42 +2847,8 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
             ),
             withAppServerDeadline("config/read"),
           );
-        // An administrator can allow servers by command, which Codex sees only if it starts them.
-        const unmanaged = yield* Effect.cached(
-          ensureInitialized.pipe(
-            Effect.andThen(client.request("configRequirements/read", undefined)),
-            Effect.map(({ requirements }) => requirements == null),
-            Effect.timeout("5 seconds"),
-            Effect.orElseSucceed(() => false),
-          ),
-        );
-        /** The session as Codex gets it. Only what builds a thread's config needs this one. */
-        const readThreadMcpSession = Effect.fnUntraced(function* (
-          threadId: ThreadId | null,
-          cwd: string | null | undefined,
-          codexServers: CodexMcpServerNames,
-        ) {
-          if (threadId === null) return undefined;
-          const session = yield* mcpSessions.read(threadId);
-          // Codex merges our entry into its own of that name, and one with both a command and a URL
-          // fails the thread. Without its config, any name could clash.
-          const clashes = (name: string) =>
-            codexServers === NO_CODEX_MCP_SERVER_NAMES || codexServers.all.includes(name);
-          const servers = session?.tools?.servers.map((server) =>
-            clashes(server.name) ? { ...server, eager: true } : server,
-          );
-          const hasCommands = servers?.some(
-            ({ transport, eager }) => transport.type === "stdio" && !eager,
-          );
-          if (!session?.tools || !servers || !session.relayCommands || !hasCommands) return session;
-          if (!(yield* unmanaged)) return session;
-          const relayed = { ...session, tools: { ...session.tools, servers } };
-          return yield* McpHarnessSession.withCommandsOnFirstUse(relayed, {
-            agent: "codex",
-            cwd: cwd ?? process.cwd(),
-            environment: codexMcpServerEnvironment(adapterOptions.environment),
-          });
-        });
+        const readThreadMcpSession = (threadId: ThreadId | null) =>
+          threadId === null ? Effect.undefined : mcpSessions.read(threadId);
         const waitForMentionedPlugin = (text: string) =>
           text.includes(":") &&
           text.matchAll(SKILL_MENTION_PATTERN).some((match) => match[2]?.includes(":"))
@@ -3532,7 +3423,6 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
               );
               continue;
             }
-            const signIn = needsAuth || (yield* gatewaySignInRequired(threadId, name));
             const harnessThreadId =
               root?.id ??
               idAllocator.derive.harnessThread({ driver: CODEX_HARNESS, nativeThreadId });
@@ -3543,7 +3433,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
               {
                 // Codex splits config override keys on every dot.
                 canDisable: !name.includes("."),
-                ...(signIn ? { signIn: { threadId, harnessThreadId } } : {}),
+                ...(needsAuth ? { signIn: { threadId, harnessThreadId } } : {}),
               },
               yield* serverSettings.getSettings.pipe(Effect.orElseSucceed(() => undefined)),
               load,
@@ -9607,11 +9497,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                   lateBackgroundCompaction: supportsCompactionThreshold,
                   mcpToolRefresh: supportsMcpToolRefresh,
                   threadId: turnInput.threadId,
-                  mcpSession: yield* readThreadMcpSession(
-                    turnInput.threadId,
-                    turnInput.runtimePolicy.cwd,
-                    mcpServerNames,
-                  ),
+                  mcpSession: yield* readThreadMcpSession(turnInput.threadId),
                   mcpServerNames,
                   reasoningEffort: codexReasoningEffort(models, turnInput.modelSelection),
                 }),
@@ -10078,7 +9964,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                     readMcpServerNames(cwd).pipe(
                       Effect.flatMap((names) =>
                         Effect.all([
-                          readThreadMcpSession(harnessThread.appThreadId, cwd, names),
+                          readThreadMcpSession(harnessThread.appThreadId),
                           Effect.succeed(names),
                         ]),
                       ),
@@ -10319,11 +10205,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                   readMcpServerNames(threadInput.runtimePolicy.cwd).pipe(
                     Effect.flatMap((names) =>
                       Effect.all([
-                        readThreadMcpSession(
-                          threadInput.threadId,
-                          threadInput.runtimePolicy.cwd,
-                          names,
-                        ),
+                        readThreadMcpSession(threadInput.threadId),
                         Effect.succeed(names),
                       ]),
                     ),
@@ -10402,11 +10284,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
               const appThreadId = threadInput.threadId ?? threadInput.harnessThread.appThreadId;
               if (appThreadId != null) appThreadByNativeThread.set(nativeThreadId, appThreadId);
               const mcpServerNames = yield* readMcpServerNames(threadInput.runtimePolicy?.cwd);
-              const mcpSession = yield* readThreadMcpSession(
-                appThreadId,
-                threadInput.runtimePolicy?.cwd,
-                mcpServerNames,
-              );
+              const mcpSession = yield* readThreadMcpSession(appThreadId);
               const asyncCompaction = yield* backgroundCompactionEnabled;
               const resume = resumeNativeThread(nativeThreadId, mcpServerNames, {
                 excludeTurns: true,
@@ -11510,21 +11388,6 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
           ),
           mcpApps,
           mcpSignIn: {
-            // Codex reconnects every loaded thread's servers from their config, the thread-level
-            // gateway entries included.
-            reconnect: Effect.fn("CodexAdapter.mcpSignIn.reconnect")(function* ({ server }) {
-              yield* ensureInitialized.pipe(
-                Effect.andThen(client.request("config/mcpServer/reload", undefined)),
-                Effect.mapError(
-                  () =>
-                    // oxlint-disable-next-line xcode/require-error-cause -- RPC wire error with no cause field; clients show only this detail
-                    new HarnessMcpSignInError({
-                      server,
-                      detail: `Signed in, but ${server} didn't reconnect. Restart the agent session to use it.`,
-                    }),
-                ),
-              );
-            }),
             start: Effect.fn("CodexAdapter.mcpSignIn.start")(
               function* ({ harnessThread, server }) {
                 const threadId = yield* getNativeThreadId(harnessThread);
@@ -11814,8 +11677,6 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                 const mcpServerNames = yield* readMcpServerNames(cwd);
                 const mcpSession = yield* readThreadMcpSession(
                   threadInput.harnessThread.appThreadId,
-                  cwd,
-                  mcpServerNames,
                 );
                 const asyncCompaction = yield* backgroundCompactionEnabled;
                 yield* resumeNativeThread(threadId, mcpServerNames, {
@@ -11876,11 +11737,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
               const boundary = yield* resolveCodexForkBoundary(threadInput);
               const mcpServerNames = yield* readMcpServerNames(threadInput.runtimePolicy?.cwd);
               const forkBackgroundCompaction = yield* backgroundCompactionEnabled;
-              const mcpSession = yield* readThreadMcpSession(
-                threadInput.targetThreadId,
-                threadInput.runtimePolicy?.cwd,
-                mcpServerNames,
-              );
+              const mcpSession = yield* readThreadMcpSession(threadInput.targetThreadId);
               const fork = client.request("thread/fork", {
                 threadId,
                 excludeTurns: true,

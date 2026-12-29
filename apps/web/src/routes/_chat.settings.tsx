@@ -159,9 +159,7 @@ function SettingsContentLayout() {
   const pathname = useRenderedSettingsPathname();
   const { search, environment } = useSettingsScope();
   const contentScopeKey =
-    pathname === "/settings/diagnostics" ||
-    pathname === "/settings/harnesses" ||
-    pathname === "/settings/tools"
+    pathname === "/settings/diagnostics" || pathname === "/settings/harnesses"
       ? environment?.environmentId
       : JSON.stringify(search);
   const [restoreSignal, setRestoreSignal] = useState(0);
@@ -207,8 +205,7 @@ function SettingsRouteLayout() {
         pathname === "/settings/resources" ||
         pathname === "/settings/plugins" ||
         pathname === "/settings/secrets" ||
-        pathname === "/settings/notifications" ||
-        pathname === "/settings/tools"
+        pathname === "/settings/notifications"
       }
       deviceOnly={SETTINGS_DEVICE_ONLY_PATHS.has(pathname)}
       onChange={(next) => {

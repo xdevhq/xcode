@@ -7,7 +7,7 @@ import {
 } from "@xcode/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { writeAgentMcpServerOff } from "@xcode/client-runtime/state/server";
-import { isAgentMcpServerOff, isXcodeMcpServer } from "@xcode/shared/agentTools";
+import { isAgentMcpServerOff } from "@xcode/shared/agentTools";
 import { getMessages, T, useGT } from "gt-react";
 import { type KeyboardEvent } from "react";
 
@@ -23,8 +23,8 @@ const stopRowToggle = (event: KeyboardEvent<HTMLElement>) => event.stopPropagati
 
 /**
  * Signs an MCP server in from the notice that says it needs one. "Turn off" keeps the agent's
- * own server out of X Code's sessions on this environment without editing its config; a server Xcode
- * gives agents offers "Don't ask again", which stops the notice until it is signed in.
+ * own server out of X Code's sessions on this environment without editing its config; one that can't
+ * be turned off offers "Don't ask again", which stops the notice until it is signed in.
  */
 export function McpSignInAction({
   environmentId,
@@ -48,10 +48,8 @@ export function McpSignInAction({
   const canDismiss = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
   const settings = useAtomValue(serverEnvironment.settingsValueAtom(environmentId));
   const dismissedServers = settings?.dismissedMcpSignIns;
-  // A server X gives agents is switched in Settings → Tools; the agent's own one is turned off.
   // Codex config overrides split keys on every dot, so a dotted name cannot be turned off there.
-  const ownServer =
-    settings != null && !isXcodeMcpServer(settings, server) && !server.includes(".");
+  const canTurnOff = !server.includes(".");
   const turnedOff = settings != null && isAgentMcpServerOff(settings, server);
   const updateSettings = useAtomCommand(serverEnvironment.updateSettings);
   if (!allowed) return null;
@@ -73,7 +71,7 @@ export function McpSignInAction({
             target={{ threadId, harnessThreadId }}
             server={server}
           />
-          {canDismiss && settings != null && ownServer ? (
+          {canDismiss && settings != null && canTurnOff ? (
             <InlineButton
               aria-label={gt`Turn off ${{ server }} for agents in X Code`}
               onClick={(event) => {

@@ -286,7 +286,7 @@ const startTurnWithLaunchArgs = Effect.fnUntraced(function* (
       endpoint: "http://127.0.0.1:43123/mcp",
       authorizationHeader: "Bearer secret-claude-token",
       browserToolsAvailable: true,
-      tools: { servers: [], disabledSkills, fingerprint: "a" },
+      tools: { disabledSkills, fingerprint: "a" },
     });
   }
   const runtime = yield* adapter.openSession({
@@ -789,84 +789,6 @@ it("pre-approves only read-only xcode tools in a read-only sandbox", () => {
     mcpServers: XCODEAPP_MCP_SERVERS,
   });
   assert.isFalse(overrides.allowedTools?.includes(ClaudeAdapter.CLAUDE_XCODEAPP_MCP_TOOL_WILDCARD));
-});
-
-it("adds the user's servers and skill switches next to xcode, and reopens when they change", () => {
-  const threadId = ThreadId.make("thread-claude-user-tools");
-  const mcpSession: McpHarnessSession.McpHarnessSessionConfig = {
-    ...mcpSessionFor(threadId),
-    tools: {
-      servers: [
-        {
-          name: "supabase",
-          transport: {
-            type: "stdio",
-            command: "npx",
-            args: ["-y", "@supabase/mcp-server-supabase"],
-            env: [{ name: "SUPABASE_ACCESS_TOKEN", value: "token", sensitive: true }],
-          },
-        },
-        {
-          name: "gmail",
-          transport: {
-            type: "http",
-            url: "https://gmailmcp.googleapis.com/mcp/v1",
-            headers: [],
-            oauth: {
-              clientId: "client-id",
-              clientSecret: { value: "client-secret", sensitive: true },
-            },
-          },
-        },
-      ],
-      disabledSkills: ["grill-me"],
-      fingerprint: "a",
-    },
-  };
-  const queryPolicy = ClaudeAdapter.claudeRuntimeQueryPolicyForRuntimePolicy(
-    HarnessAdapter.HarnessAdapterRuntimePolicy.make({
-      runtimeMode: "full-access",
-      interactionMode: "default",
-      cwd: "/workspace",
-    }),
-  );
-  const overrides = ClaudeAdapter.claudeMcpQueryOverrides({
-    mcpSession,
-    readOnlySandbox: false,
-  });
-  // A client the user registered with Google, which offers no self-registration. The SDK's
-  // config type has no `oauth` yet, so the expected server is not checked against it.
-  const gmail = {
-    type: "http" as const,
-    url: "https://gmailmcp.googleapis.com/mcp/v1",
-    headers: {},
-    oauth: { clientId: "client-id", clientSecret: "client-secret" },
-  };
-  assert.deepEqual(overrides, {
-    // Its tools go through the session's approval like any other tool.
-    allowedTools: [ClaudeAdapter.CLAUDE_XCODEAPP_MCP_TOOL_WILDCARD],
-    mcpServers: {
-      supabase: {
-        type: "stdio",
-        command: "npx",
-        args: ["-y", "@supabase/mcp-server-supabase"],
-        env: { SUPABASE_ACCESS_TOKEN: "token" },
-      },
-      gmail,
-      ...XCODEAPP_MCP_SERVERS,
-    },
-    sdkSettings: { skillOverrides: { "grill-me": "off" } },
-  });
-
-  const initialKey = ClaudeAdapter.claudeEffectiveQueryPolicyKey(queryPolicy, overrides);
-  const clearedKey = ClaudeAdapter.claudeEffectiveQueryPolicyKey(
-    queryPolicy,
-    ClaudeAdapter.claudeMcpQueryOverrides({
-      mcpSession: { ...mcpSession, tools: { servers: [], disabledSkills: [], fingerprint: "" } },
-      readOnlySandbox: false,
-    }),
-  );
-  assert.notEqual(clearedKey, initialKey);
 });
 
 it.effect("sends append launch arguments to Claude after the X Code instructions", () =>

@@ -28,7 +28,6 @@ import {
   type OrchestrationV2HarnessTurn,
   type OrchestrationV2Subagent,
   type OrchestrationV2TurnItem,
-  mcpServerVariableRecord,
   type HarnessInstanceId,
   type ServerHarnessModel,
   type ThreadId,
@@ -139,25 +138,7 @@ export function cursorMcpServers(
   if (session === undefined) {
     return undefined;
   }
-  const servers = session.tools?.servers ?? [];
   return {
-    ...Object.fromEntries(
-      servers.map((server): [string, McpServerConfig] => [
-        server.name,
-        server.transport.type === "stdio"
-          ? {
-              type: "stdio",
-              command: server.transport.command,
-              args: [...server.transport.args],
-              env: mcpServerVariableRecord(server.transport.env),
-            }
-          : {
-              type: "http",
-              url: server.transport.url,
-              headers: mcpServerVariableRecord(server.transport.headers),
-            },
-      ]),
-    ),
     [XCODEAPP_MCP_SERVER]: {
       type: "http",
       url: session.endpoint,
@@ -3259,16 +3240,7 @@ export const makeCursorAdapter = Effect.fn("makeCursorAdapter")(function* (
               runtimePolicy: turnInput.runtimePolicy,
               reportLaunch: true,
             });
-            const mcpSession = yield* McpHarnessSession.withCommandsOnFirstUse(
-              yield* mcpSessions.read(turnInput.threadId),
-              {
-                agent: "cursor",
-                cwd: turnInput.runtimePolicy.cwd ?? process.cwd(),
-                environment: {
-                  ...adapterOptions.environment,
-                },
-              },
-            );
+            const mcpSession = yield* mcpSessions.read(turnInput.threadId);
             const known = yield* Ref.get(told);
             // A conversation this process has not sent to was told on its first run.
             const delivered =

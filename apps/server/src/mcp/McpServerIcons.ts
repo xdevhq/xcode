@@ -1,5 +1,5 @@
 /**
- * MCP server icons for Settings → Tools, sent as data URLs so clients load no arbitrary hosts. A
+ * MCP server icons, sent as data URLs so clients load no arbitrary hosts. A
  * server X is signed in to is asked for the icon it advertises (`serverInfo.icons`, over
  * `effect/ai`'s McpClient); otherwise, or failing that, the configured address's favicon.
  */

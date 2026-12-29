@@ -1,12 +1,4 @@
-import type {
-  EnvironmentId,
-  OrchestrationV2AppThread,
-  ProjectId,
-  HarnessInstanceId,
-  ResolvedMcpServer,
-  ThreadId,
-  ThreadToolOverrides,
-} from "@xcode/contracts";
+import type { EnvironmentId, ProjectId, HarnessInstanceId, ThreadId } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 
 /**
@@ -33,36 +25,24 @@ export function parseMcpToolExposureMode(
 }
 
 /**
- * The user's tools for one thread, resolved from settings and the thread's overrides when the
- * session is prepared. Adapters add the servers next to `xcode` and hide
- * the skills where their provider can.
+ * What the user turned off for one thread, resolved from settings and the thread's overrides when
+ * the session is prepared. Adapters leave it out where their provider can.
  */
 export interface McpHarnessSessionTools {
-  /** Enabled servers with secrets materialized, sorted by name. */
-  readonly servers: ReadonlyArray<ResolvedMcpServer>;
   /** Skill names hidden from the agent, sorted. */
   readonly disabledSkills: ReadonlyArray<string>;
   /** Servers of the agent's own config the session skips, sorted; absent means none. */
   readonly disabledAgentMcpServers?: ReadonlyArray<string>;
   /**
-   * Changes whenever `servers` or `disabledSkills` do, without exposing a
-   * secret. Adapters compare it to decide when a live process is stale.
+   * Changes whenever the rest does. Adapters compare it to decide when a live process is stale.
    */
   readonly fingerprint: string;
 }
 
 export const EMPTY_MCP_HARNESS_SESSION_TOOLS: McpHarnessSessionTools = {
-  servers: [],
   disabledSkills: [],
   fingerprint: "",
 };
-
-/** Where an agent runs and what it would pass to a command server it starts itself. X Code adds the thread. */
-export interface McpCommandHost {
-  readonly agent: string;
-  readonly cwd: string;
-  readonly environment: NodeJS.ProcessEnv;
-}
 
 export interface McpHarnessSessionConfig {
   readonly environmentId: EnvironmentId;
@@ -84,29 +64,9 @@ export interface McpHarnessSessionConfig {
   readonly agentDeviceEnvironment?: Readonly<Record<string, string>>;
   /** True while a delegated task, or a pull request watch the current goal asked for, will wake this thread. */
   readonly hasPendingWake?: Effect.Effect<boolean>;
-  /** Recheck gateway routes before deciding whether a live process can serve this turn. */
-  readonly refreshGatewayTools?: (
-    thread: OrchestrationV2AppThread,
-  ) => Effect.Effect<McpHarnessSessionConfig | undefined>;
-  /** Set while X Code can start command servers itself; see `withCommandsOnFirstUse`. */
-  readonly relayCommands?: (
-    session: McpHarnessSessionConfig,
-    host: McpCommandHost,
-  ) => Effect.Effect<McpHarnessSessionConfig>;
-  /** The user's servers and skill switches; absent means none. */
+  /** The skills and agents' own servers to leave out; absent means none. */
   readonly tools?: McpHarnessSessionTools;
-  readonly mcpProject?:
-    | {
-        readonly id: ProjectId;
-        readonly servers: ReadonlySet<string>;
-        readonly toolOverrides?: ThreadToolOverrides | undefined;
-      }
-    | undefined;
-  /**
-   * Labs MCP gateway: whether X Code must sign this routed server in again before it can serve it.
-   * Only then should Settings offer sign-in for a failed startup.
-   */
-  readonly gatewaySignInRequired?: (server: string) => Effect.Effect<boolean>;
+  readonly projectId?: ProjectId | undefined;
 }
 
 export function withAgentDeviceEnvironment(
@@ -124,13 +84,3 @@ export function withAgentDeviceEnvironment(
     ...(shimDir ? { PATH: basePath ? `${shimDir}${separator}${basePath}` : shimDir } : {}),
   };
 }
-
-/**
- * The session to give an agent: its command servers become X Code addresses that start the command on
- * the first call. Read other things, such as which servers the user added, from the original.
- */
-export const withCommandsOnFirstUse = (
-  session: McpHarnessSessionConfig | undefined,
-  host: McpCommandHost,
-): Effect.Effect<McpHarnessSessionConfig | undefined> =>
-  session?.relayCommands?.(session, host) ?? Effect.succeed(session);

@@ -6,8 +6,9 @@ import {
   type McpCredentialField,
   type McpNamedCredential,
   type McpServerForm,
+  STARTUP_HINT,
+  STARTUP_LABEL,
 } from "@xcode/client-runtime/mcp-catalog-forms";
-import { STARTUP_HINT, STARTUP_LABEL } from "@xcode/client-runtime/mcp-server-form";
 import { settingSecretSources } from "@xcode/client-runtime/secret-request";
 import { AuthHarnessesManageScope, type EnvironmentId, type ServerConfig } from "@xcode/contracts";
 import { useGT, useMessages } from "gt-react-native";

@@ -19,7 +19,7 @@ it. A command runs in the thread's folder unless you give it a working directory
 can't connect, the others still work. **All harnesses** also covers harnesses you add later. You can also
 ask an agent to add, change, switch off or remove a server, for everything or for one project, from a
 thread with full access. It adds new servers here for all harnesses and asks for secrets in a private
-card. A server you keep in Settings → Tools is changed there. A server on another machine needs an
+card. A server on another machine needs an
 `https://` address if it has headers or a sign-in; without them, `http://` works too. A server assigned to no harness reaches no session. Type a secret header or environment
 variable into its masked field; it is sent privately when you test or save and is never shown
 again. A stored secret stays as it is until you replace it. Instead of typing a secret you can pick
@@ -44,9 +44,9 @@ or the ones you enter. X Code sends a secret header or a sign-in only to the add
 server redirects to another address, connecting fails and says where to; enter that address if you
 trust it.
 
-Servers from older versions of X Code, and ones you write into `settings.json`, move here on their own.
+Servers from older versions of X Code, and ones you write into [`settings.json`](./tools.md), move here on their own.
 If one doesn't answer at the time, X Code asks it later whether it takes a sign-in. Any that can't move are
-listed under **Couldn't be moved here**. Most often a server on another machine gets a secret over
+listed under **Couldn't be moved here**, and agents don't get them until they have moved. Most often a server on another machine gets a secret over
 `http://`: choose **Change address** and enter its `https://` address, and it moves with its secrets.
 
 **Import…** lists the servers your agents load from their own configs, for the whole environment or for

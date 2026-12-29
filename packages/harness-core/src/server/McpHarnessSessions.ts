@@ -21,8 +21,7 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 import type { McpHarnessSessionConfig } from "./mcpSession.ts";
 import { randomUuidV4 } from "./randomUuid.ts";
 import type { ServerSettings } from "@xcode/contracts/settings";
-import { applyThreadToolOverrides, isAgentMcpServerOff } from "@xcode/shared/agentTools";
-import { resolveProjectSettings } from "@xcode/shared/projectSettings";
+import { isAgentMcpServerOff } from "@xcode/shared/agentTools";
 
 // Other providers may never consume these references.
 const MAX_KEPT_HTML_RENDERS = 64;
@@ -83,26 +82,6 @@ export const hashToolInput = (input: unknown): string => {
 type StartupFailure = McpStartupFailure & { readonly instanceId: HarnessInstanceId };
 type StartupStatus = Pick<McpStartupFailure, "canDisable" | "signIn">;
 type StartupFailureScope = Omit<StartupFailure, keyof StartupStatus>;
-
-/** Whether a new process for this thread would still load the server `definedBy` names. */
-const stillLoads = (
-  settings: ServerSettings,
-  project: McpHarnessSessionConfig["mcpProject"],
-  name: string,
-  definedBy: StartupFailure["definedBy"],
-): boolean => {
-  if (definedBy === "agent") return !isAgentMcpServerOff(settings, name);
-  const projectId = project?.id ?? null;
-  const projectOwns =
-    projectId !== null &&
-    settings.projectSettingsOverrides[projectId]?.mcpServers?.[name]?.transport !== undefined;
-  if (projectOwns !== (definedBy === "project")) return false;
-  const { mcpServers } = applyThreadToolOverrides(
-    resolveProjectSettings(settings, projectId).settings,
-    project?.toolOverrides,
-  );
-  return mcpServers[name]?.enabled === true;
-};
 
 /**
  * One load of a thread in a process that several threads share. Its adapter sets `ended` once the
@@ -576,19 +555,10 @@ const make = Effect.gen(function* () {
         const { sessions } = yield* Ref.get(store);
         const session = sessions.get(threadId);
         if (session?.subagent) return;
-        const supplied = session?.tools?.servers.some((server) => server.name === name);
-        const definedBy = !supplied
-          ? "agent"
-          : session?.mcpProject?.servers.has(name)
-            ? "project"
-            : "settings";
-        if (
-          status !== null &&
-          settings &&
-          !stillLoads(settings, session?.mcpProject, name, definedBy)
-        )
-          return;
-        const projectId = definedBy === "settings" ? null : (session?.mcpProject?.id ?? null);
+        // A process started now would leave the server out.
+        if (status !== null && settings && isAgentMcpServerOff(settings, name)) return;
+        const definedBy = "agent";
+        const projectId = session?.projectId ?? null;
         yield* SubscriptionRef.updateSome(failures, (current) => {
           if (load?.ended) return Option.none();
           const index = current.findIndex(

@@ -54,7 +54,6 @@ import {
   setThreadInteractionMode,
   setThreadRuntimeMode,
   setThreadGroup,
-  setThreadToolOverrides,
   pinThread,
   reorderPinnedThread,
   reorderActiveThread,
@@ -82,7 +81,7 @@ import * as EnvironmentSupervisor from "../connection/supervisor.ts";
 import * as EnvironmentThreads from "./environmentThreads.ts";
 import * as ThreadCommandQueue from "./threadCommandQueue.ts";
 import * as ThreadShellUpdates from "./threadShellUpdates.ts";
-import { bumpMcpGatewayRevision } from "./mcpGatewayRevision.ts";
+import { bumpMcpServersRevision } from "./mcpServersRevision.ts";
 import * as Deferred from "effect/Deferred";
 import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
@@ -356,7 +355,6 @@ export function createThreadEnvironmentAtoms<R, E>(
     setGroup: threadCommand("set-group", setThreadGroup),
     setRuntimeMode: threadCommand("set-runtime-mode", setThreadRuntimeMode),
     setInteractionMode: threadCommand("set-interaction-mode", setThreadInteractionMode),
-    setToolOverrides: threadCommand("set-tool-overrides", setThreadToolOverrides),
     confirmSideChatTurn: threadCommand("confirm-side-chat-turn", confirmSideChatTurn),
     startTurn: threadCommand("start-turn", startTurn),
     interruptTurn: threadCommand("interrupt-turn", interruptTurn),
@@ -431,8 +429,8 @@ export function createThreadEnvironmentAtoms<R, E>(
       onSuccess: ({ environmentId, input }, registry, result) =>
         Effect.sync(() => {
           markMcpSignedIn(registry, environmentId, input, result.signedInAt);
-          // A gateway sign-in from a thread changes the server's state and icon too.
-          bumpMcpGatewayRevision(registry, environmentId);
+          // Signed in, a server can show another icon.
+          bumpMcpServersRevision(registry, environmentId);
         }),
     }),
   };

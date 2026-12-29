@@ -172,16 +172,6 @@ export interface StdioServer {
   transport: McpStdioTransport;
 }
 
-export class StdioRoutes extends Map<string, StdioRoute | SharedStdioRoute> {
-  closeWhere(drop: (route: StdioRoute | SharedStdioRoute) => boolean) {
-    for (const [id, route] of this) {
-      if (!drop(route)) continue;
-      route.close();
-      this.delete(id);
-    }
-  }
-}
-
 function filters(capabilities: typeof fields.Type, requested: unknown) {
   const accepted: Record<string, unknown> = {};
   if (!Predicate.isReadonlyObject(requested)) return accepted;
@@ -202,7 +192,7 @@ function filters(capabilities: typeof fields.Type, requested: unknown) {
 
 export type StdioRoute = Effect.Success<ReturnType<typeof makeStdioRoute>>;
 
-export const makeStdioRoute = Effect.fn("McpGateway.makeStdioRoute")(function* <E>(
+export const makeStdioRoute = Effect.fn("StdioMcp.makeStdioRoute")(function* <E>(
   server: StdioServer,
   connect: Connect,
   initial: Catalog | undefined,
@@ -266,7 +256,7 @@ export const makeStdioRoute = Effect.fn("McpGateway.makeStdioRoute")(function* <
     });
     // Claude can request templates without requesting resources, or skip advertised lists.
     // Serialize the snapshots so a slow earlier write cannot replace a later one.
-    const record = Effect.fn("McpGateway.recordPage")(
+    const record = Effect.fn("StdioMcp.recordPage")(
       (message: Message, reply: Pick<Message, "result" | "error">) => {
         const { method } = message;
         const key = method && lists.get(method);
@@ -434,7 +424,7 @@ export const makeStdioRoute = Effect.fn("McpGateway.makeStdioRoute")(function* <
         );
       }),
     );
-    const post = Effect.fn("McpGateway.stdioPost")(function* (
+    const post = Effect.fn("StdioMcp.stdioPost")(function* (
       id: string | undefined,
       message: Message,
     ) {
@@ -645,7 +635,7 @@ export const makeStdioRoute = Effect.fn("McpGateway.makeStdioRoute")(function* <
     current.close();
     current = yield* open;
   });
-  const handle = Effect.fn("McpGateway.stdioRequest")(function* (
+  const handle = Effect.fn("StdioMcp.stdioRequest")(function* (
     method: string,
     id: string | undefined,
     body: Uint8Array | undefined,
@@ -671,7 +661,6 @@ export const makeStdioRoute = Effect.fn("McpGateway.makeStdioRoute")(function* <
   });
   return {
     ...server,
-    shared: false,
     handle,
     failed: () => current.failed(),
     busy: () => current.busy(),
@@ -679,123 +668,9 @@ export const makeStdioRoute = Effect.fn("McpGateway.makeStdioRoute")(function* <
     listened: () => current.listened(),
     rest: () => current.rest(),
     reset,
-    // Explicit reconnects must discover changes even when the previous list is fresh.
-    reconnect: Effect.gen(function* () {
-      latest = undefined;
-      yield* reset;
-      yield* forget;
-    }),
     close: () => {
       disposed = true;
       current.close();
-    },
-  };
-});
-
-export type SharedStdioRoute = Effect.Success<ReturnType<typeof makeSharedStdioRoute>>;
-
-const CLIENT_CHECK = "30 seconds";
-/** Ten minutes. */
-const CLIENT_IDLE_CHECKS = 20;
-
-/**
- * One address several clients connect to, each with a route and process of its own: an agent's
- * subagents, or a client it makes for every turn. Claude has one client, which `makeStdioRoute`
- * serves alone.
- */
-export const makeSharedStdioRoute = Effect.fn("McpGateway.makeSharedStdioRoute")(function* (
-  server: StdioServer,
-  open: Effect.Effect<StdioRoute>,
-) {
-  const runFork = Effect.runForkWith(yield* Effect.context<never>());
-  const expired = HttpServerResponse.empty({ status: 404 });
-  const clients = new Map<string, { readonly route: StdioRoute; uses: number }>();
-  let disposed = false;
-  let newest: string | undefined;
-  // Without a saved list the first request starts the server, before its client has a session.
-  const opening = new Set<StdioRoute>();
-  let stops = 0;
-  const stopOpening = () => {
-    stops++;
-    for (const route of opening) route.close();
-  };
-  // Clients keep their sessions: many never open another after losing one.
-  const rest = Effect.sync(() => {
-    stopOpening();
-    for (const { route } of clients.values()) route.rest();
-  });
-  // Many clients disconnect without ending their session, so a server would outlive the turn that
-  // used it. One that never listened may only be quiet, so its server waits longer, and for a newer
-  // client.
-  const restWhenAbandoned = Effect.fn("McpGateway.restWhenAbandoned")(function* (id: string) {
-    let idle = 0;
-    for (let client = clients.get(id); client; client = clients.get(id)) {
-      const { route, uses } = client;
-      yield* Effect.sleep(CLIENT_CHECK);
-      idle = uses !== client.uses || route.busy() || route.listening() ? 0 : idle + 1;
-      // Two checks, so a client that is only reconnecting its stream keeps its server.
-      if (idle > 1 && (route.listened() || (idle >= CLIENT_IDLE_CHECKS && newest !== id)))
-        route.rest();
-    }
-  });
-  const handle = Effect.fn("McpGateway.sharedStdioRequest")(function* (
-    method: string,
-    id: string | undefined,
-    body: Uint8Array | undefined,
-  ) {
-    if (disposed) return expired;
-    if (id !== undefined) {
-      const client = clients.get(id);
-      if (!client) return expired;
-      client.uses++;
-      if (method !== "DELETE") return yield* client.route.handle(method, id, body);
-      clients.delete(id);
-      client.route.close();
-      return HttpServerResponse.empty({ status: 204 });
-    }
-    const message = body && Option.getOrUndefined(parse(new TextDecoder().decode(body)));
-    if (!message) return HttpServerResponse.empty({ status: 400 });
-    // Without a session id nothing tells two clients apart. A refused probe falls back to one.
-    if (message.method === "server/discover")
-      return HttpServerResponse.jsonUnsafe({
-        jsonrpc: "2.0",
-        id: message.id,
-        error: { code: -32601, message: "Unsupported handshake" },
-      });
-    if (message.method !== "initialize") return expired;
-    const seen = stops;
-    const route = yield* open;
-    if (seen !== stops) {
-      route.close();
-      return expired;
-    }
-    opening.add(route);
-    const response = yield* route.handle(method, undefined, body).pipe(
-      Effect.onInterrupt(() => Effect.sync(route.close)),
-      Effect.ensuring(Effect.sync(() => opening.delete(route))),
-    );
-    const session = response.headers["mcp-session-id"];
-    if (disposed || session === undefined) {
-      route.close();
-      return disposed ? expired : response;
-    }
-    clients.set(session, { route, uses: 0 });
-    newest = session;
-    runFork(restWhenAbandoned(session));
-    return response;
-  });
-  return {
-    ...server,
-    shared: true,
-    handle,
-    failed: () => Array.from(clients.values()).some(({ route }) => route.failed()),
-    reset: rest,
-    reconnect: rest,
-    close: () => {
-      disposed = true;
-      stopOpening();
-      for (const { route } of clients.values()) route.close();
-      clients.clear();
     },
   };
 });

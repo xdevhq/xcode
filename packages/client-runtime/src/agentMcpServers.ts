@@ -5,7 +5,7 @@ import {
   type ServerSettings,
   type ServerSettingsPatch,
 } from "@xcode/contracts";
-import { isAgentMcpServerOff, isXcodeMcpServer } from "@xcode/shared/agentTools";
+import { isAgentMcpServerOff } from "@xcode/shared/agentTools";
 
 import { writeAgentMcpServerOff } from "./state/server.ts";
 import {
@@ -46,7 +46,7 @@ export function agentOwnMcpServers(
 ): ReadonlyArray<AgentOwnMcpServer> {
   const names = new Set([
     ...servers.map(({ name }) => name),
-    ...settings.disabledAgentMcpServers.filter((name) => isAgentMcpServerOff(settings, name)),
+    ...settings.disabledAgentMcpServers,
     ...failures.map(({ name }) => name),
   ]);
   return [...names]
@@ -75,9 +75,8 @@ export function agentOwnMcpServers(
         on,
         canSwitch:
           !on ||
-          (!isXcodeMcpServer(settings, name) &&
-            (copies.some(canSwitchFor) ||
-              failed.some((failure) => failure.definedBy === "agent" && failure.canDisable))),
+          copies.some(canSwitchFor) ||
+          failed.some((failure) => failure.definedBy === "agent" && failure.canDisable),
         failures: failed,
       };
     })

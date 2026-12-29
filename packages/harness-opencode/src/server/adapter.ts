@@ -36,7 +36,6 @@ import {
   type HarnessInstanceId,
   type HarnessRequestKind,
   type HarnessSessionId,
-  mcpServerVariableRecord,
   type RuntimeRequestId,
   type ThreadId,
   settingsSecretLiteral,
@@ -94,7 +93,6 @@ import {
 } from "@xcode/harness-core/server/subagentProjection";
 import { openCodeCommandFailed, openCodeToolOutput, openCodeToolTurnItem } from "./toolItems.ts";
 import { OpenCodeHarnessCapabilities } from "./capabilities.ts";
-import * as McpHarnessSession from "@xcode/harness-core/server/mcpSession";
 import {
   appNotesText,
   recordAppNotes,
@@ -1356,60 +1354,6 @@ export const makeOpenCodeAdapter = Effect.fn("makeOpenCodeAdapter")(function* (
             }),
           );
         }
-        // A server X Code starts serves this session alone. An external one shares
-        // added servers with every client in the directory, including threads
-        // that switched them off, so it gets none, like X Code's own. One that fails
-        // to register must not stop the session.
-        yield* Effect.forEach(
-          connection.external
-            ? []
-            : ((yield* McpHarnessSession.withCommandsOnFirstUse(mcpSession, {
-                agent: "opencode",
-                cwd,
-                environment,
-              }))?.tools?.servers ?? []),
-          (server) =>
-            OpenCodeRuntime.runOpenCodeSdk("mcp.add", () =>
-              client.mcp.add({
-                name: server.name,
-                config:
-                  server.transport.type === "stdio"
-                    ? {
-                        type: "local",
-                        command: [server.transport.command, ...server.transport.args],
-                        environment: mcpServerVariableRecord(server.transport.env),
-                      }
-                    : {
-                        type: "remote",
-                        url: server.transport.url,
-                        headers: mcpServerVariableRecord(server.transport.headers),
-                      },
-              }),
-            ).pipe(
-              Effect.flatMap((response) => {
-                const status = response.data?.[server.name]?.status;
-                return status === undefined || status === "connected"
-                  ? Effect.void
-                  : Effect.logWarning("OpenCode did not connect an MCP server.", {
-                      server: server.name,
-                      status,
-                    });
-              }),
-              Effect.catchCause((cause) =>
-                Effect.logWarning("Could not add an MCP server to OpenCode.", {
-                  server: server.name,
-                  errorTag: causeErrorTag(cause),
-                  reasonCount: cause.reasons.length,
-                }),
-              ),
-              // OpenCode answers when the server is up, or after 30 seconds or more. The session waits
-              // as long as Codex does for a cold npx or uvx server, a later one still joins.
-              Effect.forkIn(scope, { startImmediately: true }),
-              Effect.flatMap((start) => Effect.timeoutOption(Fiber.await(start), "10 seconds")),
-            ),
-          { concurrency: "unbounded", discard: true },
-        );
-
         if (hasXcodeMcp && mcpSession.catalogEndpoint !== undefined) {
           const installed = yield* OpenCodeRuntime.runOpenCodeSdk("mcp.add.catalog", (signal) =>
             client.mcp.add(

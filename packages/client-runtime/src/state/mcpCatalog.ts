@@ -9,7 +9,7 @@ import { Atom, type AtomRegistry } from "effect/reactivity";
 
 import { request, subscribe } from "../rpc/client.ts";
 import type { EnvironmentRegistry } from "../connection/registry.ts";
-import { bumpMcpGatewayRevision } from "./mcpGatewayRevision.ts";
+import { bumpMcpServersRevision } from "./mcpServersRevision.ts";
 import {
   createAtomCommandScheduler,
   createEnvironmentRpcCommand,
@@ -151,7 +151,7 @@ export function createMcpCatalogEnvironmentAtoms<R, E>(
       onSuccess: ({ environmentId, input }, registry) =>
         Effect.sync(() => {
           registry.update(signals(mcpCatalogScopeKey({ environmentId, ...input })), (n) => n + 1);
-          bumpMcpGatewayRevision(registry, environmentId);
+          bumpMcpServersRevision(registry, environmentId);
         }),
     }),
     sessionReset: createEnvironmentRpcCommand(runtime, {
@@ -183,7 +183,7 @@ export function createMcpCatalogEnvironmentAtoms<R, E>(
       onSuccess: ({ environmentId, input }, registry) =>
         Effect.sync(() => {
           registry.update(oauthChanges, (n) => n + 1);
-          bumpMcpGatewayRevision(registry, environmentId);
+          bumpMcpServersRevision(registry, environmentId);
           if (input.threadId !== undefined)
             registry.refresh(
               sessionForThread({ environmentId, input: { threadId: input.threadId } }),
@@ -196,7 +196,7 @@ export function createMcpCatalogEnvironmentAtoms<R, E>(
       onSuccess: ({ environmentId, input }, registry) =>
         Effect.sync(() => {
           registry.update(oauthChanges, (n) => n + 1);
-          bumpMcpGatewayRevision(registry, environmentId);
+          bumpMcpServersRevision(registry, environmentId);
           if (input.threadId !== undefined)
             registry.refresh(
               sessionForThread({ environmentId, input: { threadId: input.threadId } }),

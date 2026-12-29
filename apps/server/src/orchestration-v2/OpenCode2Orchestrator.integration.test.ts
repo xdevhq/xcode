@@ -54,7 +54,6 @@ const xcodeRules = Effect.fn("test.xcodeRules")(function* (threadId: ThreadId) {
     { action: "*", resource: "*", effect: "allow" },
     { action: "xcode-*", resource: "*", effect: "deny" },
     { action: `${yield* xcodeMcpServerName(threadId)}_*`, resource: "*", effect: "allow" },
-    { action: "xcu-*", resource: "*", effect: "deny" },
   ];
 });
 

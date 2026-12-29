@@ -912,14 +912,6 @@ export interface HarnessAdapterMcpSignIn {
     readonly server: string;
     readonly callbackUrl: string;
   }) => Effect.Effect<void, HarnessMcpSignInError | HarnessAdapterError>;
-  /**
-   * Connects a server again in the live session, after X signed it in for the gateway. A
-   * provider without it reopens the session instead.
-   */
-  readonly reconnect?: (input: {
-    readonly harnessThread: OrchestrationV2HarnessThread;
-    readonly server: string;
-  }) => Effect.Effect<void, HarnessMcpSignInError | HarnessAdapterError>;
 }
 
 export type HarnessAdapterSubagentOutcome = {

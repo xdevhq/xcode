@@ -404,7 +404,7 @@ export function CommandPalette(props: {
         kind: "action",
         title: gt`MCP servers`,
         searchTerms: ["tools", "mcp", "sign in", "oauth"],
-        run: () => openSettings(navigation, "SettingsTools"),
+        run: () => openSettings(navigation, "SettingsResources"),
       },
       {
         key: "usage",

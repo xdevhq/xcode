@@ -163,11 +163,9 @@ import * as PeerThreadRelay from "./peer/PeerThreadRelay.ts";
 import * as McpSessionRegistry from "./mcp/McpSessionRegistry.ts";
 import * as McpClientOAuth from "./mcp/McpClientOAuth.ts";
 import * as McpCredentialSources from "./mcp/McpCredentialSources.ts";
-import * as McpGateway from "./mcp/McpGateway.ts";
 import * as AgentMcpServers from "./mcp/AgentMcpServers.ts";
 import * as McpServerIcons from "./mcp/McpServerIcons.ts";
 import * as McpSignInNotices from "./mcp/McpSignInNotices.ts";
-import * as McpGatewayHttp from "./mcp/McpGatewayHttp.ts";
 import * as PreviewAutomationBroker from "./mcp/PreviewAutomationBroker.ts";
 import * as DeviceService from "./device/DeviceService.ts";
 import * as DeviceHubProxy from "./device/DeviceHubProxy.ts";
@@ -307,7 +305,6 @@ import * as AgentPullRequestEnds from "./orchestration-v2/AgentPullRequestEnds.t
 import * as HostTimeZone from "./scheduling/HostTimeZone.ts";
 import * as WatchWorker from "./process/WatchWorker.ts";
 import * as LaunchNotices from "./mcp/LaunchNotices.ts";
-import * as CommandRelay from "./mcp/CommandRelay.ts";
 
 // Escaped MCP handoff provenance can exceed find-my-way's 100-character segment default.
 export const HTTP_ROUTER_CONFIG = {
@@ -1007,23 +1004,12 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
     Effect.gen(function* () {
       const settings = yield* ServerSettings.ServerSettingsService;
       const sessions = yield* McpHarnessSessions.McpHarnessSessions;
-      // A removed or disabled server won't start again to report recovery.
+      // A server that is off won't start again to report recovery.
       const changes = yield* settings.subscribeChanges;
-      let previous = yield* settings.getSettings.pipe(Effect.orElseSucceed(() => undefined));
       yield* changes.pipe(
-        Stream.runForEach((current) => {
-          const before = previous;
-          previous = current;
-          return sessions.clearStartupFailures(({ name, definedBy, projectId }) => {
-            if (definedBy === "agent") return isAgentMcpServerOff(current, name);
-            if (before === undefined) return false;
-            const config = (value: typeof current) =>
-              projectId === null
-                ? value.mcpServers[name]
-                : value.projectSettingsOverrides[projectId]?.mcpServers?.[name];
-            return JSON.stringify(config(before)) !== JSON.stringify(config(current));
-          });
-        }),
+        Stream.runForEach((current) =>
+          sessions.clearStartupFailures(({ name }) => isAgentMcpServerOff(current, name)),
+        ),
         Effect.forkScoped,
       );
     }),
@@ -1224,9 +1210,6 @@ const layerMakeRoutes = Layer.mergeAll(
     layerClientWebSocketRoutes,
     speechStreamRouteLayer,
     SpeechSynthesisStreams.speechSynthesisAudioRouteLayer,
-  ),
-  McpGatewayHttp.layer.pipe(
-    Layer.provide(Layer.mergeAll(ProjectionStoreV2.layer, layerMcpSignInNotices)),
   ),
   McpHttpServer.layer.pipe(
     Layer.provide(HarnessAdapterRegistry.layerFromHarnessInstanceRegistry),
@@ -1481,13 +1464,7 @@ export const layerApplication = Layer.unwrap(
       Layer.provideMerge(layerRuntimeServices),
       // Serve and session recovery can shut down together while the HTTP listener still owns its port.
       Layer.merge(layerTailscaleServe),
-      // One gateway for the sessions that route through it and the /mcp/up route that serves them.
-      Layer.provideMerge(
-        CommandRelay.layer.pipe(
-          Layer.provideMerge(McpGateway.layer),
-          Layer.provideMerge(McpClientOAuth.layer.pipe(Layer.provide(ServerSecretStore.layer))),
-        ),
-      ),
+      Layer.provideMerge(McpClientOAuth.layer.pipe(Layer.provide(ServerSecretStore.layer))),
       Layer.provideMerge(AgentMcpServers.layer.pipe(Layer.provide(layerServerSettings))),
       Layer.provideMerge(McpServerIcons.layer),
       Layer.provideMerge(McpSessionRegistry.layer.pipe(Layer.provide(layerServerEnvironment))),

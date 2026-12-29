@@ -1287,85 +1287,53 @@ it.layer(testLayer)("OpenCodeAdapter", (it) => {
     }),
   );
 
-  it.effect(
-    "adds user MCP servers only to owned servers and normalizes running usage and overflow",
-    () =>
-      Effect.gen(function* () {
-        const register = Effect.fn("register")(function* (suffix: string, owned: boolean) {
-          const added: Array<string> = [];
-          yield* setUserTools(ThreadId.make(`thread-opencode-${suffix}`), {
-            servers: ["hangs", "reports"].map((name) => ({
-              name,
-              transport: { type: "stdio" as const, command: `${name}-mcp`, args: [], env: [] },
-            })),
-          });
-          const opened = yield* openHarness({
-            suffix,
-            ...(owned ? { exitCode: Effect.never } : {}),
-            sdk: {
-              mcp: {
-                add: async ({ name }: { name: string }) => {
-                  added.push(name);
-                  if (name === "hangs") await new Promise<never>(() => {});
-                  return ok({ [name]: { status: "connected" } });
-                },
-              },
-            },
-          }).pipe(Effect.forkScoped);
-          yield* TestClock.adjust("10 seconds");
-          yield* Fiber.join(opened);
-          return added;
-        });
-        assert.deepEqual(yield* register("mcp-owned", true), ["xcode", "hangs", "reports"]);
-        assert.deepEqual(yield* register("mcp-ext", false), []);
+  it.effect("normalizes running usage and overflow", () =>
+    Effect.gen(function* () {
+      const enabled = yield* Ref.make(true);
+      const u = yield* openHarness({
+        suffix: "usage-running",
+        bgCompaction: Ref.get(enabled),
+        sdk: { provider: limitCatalog() },
+      });
+      const uTurn = yield* u.thread.startTurn("hello");
+      yield* u.push(
+        ev.user(u.promptIds[0]!),
+        ev.asst("assistant", "root", u.promptIds[0]!),
+        ev.step("one", "assistant", {
+          input: 150_000,
+          output: 5,
+          reasoning: 0,
+          cache: { read: 0, write: 0 },
+        }),
+        ev.compacted(),
+      );
+      yield* Ref.set(enabled, false);
+      yield* u.push(ev.status("busy"), ev.status("idle"));
+      yield* uTurn.awaitTerminal();
+      assert.isTrue(
+        u.harness
+          .eventsOf("harness_turn.updated")
+          .some(
+            (e) => e.harnessTurn.status === "running" && e.harnessTurn.tokenUsage !== undefined,
+          ),
+      );
+      assert.isUndefined(u.harness.eventsOf("harness_turn.updated").at(-1)?.harnessTurn.tokenUsage);
 
-        const enabled = yield* Ref.make(true);
-        const u = yield* openHarness({
-          suffix: "usage-running",
-          bgCompaction: Ref.get(enabled),
-          sdk: { provider: limitCatalog() },
-        });
-        const uTurn = yield* u.thread.startTurn("hello");
-        yield* u.push(
-          ev.user(u.promptIds[0]!),
-          ev.asst("assistant", "root", u.promptIds[0]!),
-          ev.step("one", "assistant", {
-            input: 150_000,
-            output: 5,
-            reasoning: 0,
-            cache: { read: 0, write: 0 },
-          }),
-          ev.compacted(),
-        );
-        yield* Ref.set(enabled, false);
-        yield* u.push(ev.status("busy"), ev.status("idle"));
-        yield* uTurn.awaitTerminal();
-        assert.isTrue(
-          u.harness
-            .eventsOf("harness_turn.updated")
-            .some(
-              (e) => e.harnessTurn.status === "running" && e.harnessTurn.tokenUsage !== undefined,
-            ),
-        );
-        assert.isUndefined(
-          u.harness.eventsOf("harness_turn.updated").at(-1)?.harnessTurn.tokenUsage,
-        );
-
-        const o = yield* openHarness({ suffix: "overflow" });
-        const oTurn = yield* o.thread.startTurn("hello");
-        yield* o.push(
-          ev.user(o.promptIds[0]!),
-          ev.status("busy"),
-          ev.error("ContextOverflowError", { message: "maximum context length exceeded" }),
-          ev.compacted(),
-          ev.status("busy"),
-          ev.text("post-text", "post-asst", "Post-compaction step", "root", { time: { start: 2 } }),
-          ev.asst("post-asst", "root", o.promptIds[0]!, 3, 2),
-          ev.status("idle"),
-        );
-        assert.equal((yield* oTurn.awaitTerminal()).status, "completed");
-        assert.include(asstTexts(o.harness), "Post-compaction step");
-      }),
+      const o = yield* openHarness({ suffix: "overflow" });
+      const oTurn = yield* o.thread.startTurn("hello");
+      yield* o.push(
+        ev.user(o.promptIds[0]!),
+        ev.status("busy"),
+        ev.error("ContextOverflowError", { message: "maximum context length exceeded" }),
+        ev.compacted(),
+        ev.status("busy"),
+        ev.text("post-text", "post-asst", "Post-compaction step", "root", { time: { start: 2 } }),
+        ev.asst("post-asst", "root", o.promptIds[0]!, 3, 2),
+        ev.status("idle"),
+      );
+      assert.equal((yield* oTurn.awaitTerminal()).status, "completed");
+      assert.include(asstTexts(o.harness), "Post-compaction step");
+    }),
   );
 
   it.effect.each(["completed", "failed", "unavailable"] as const)(

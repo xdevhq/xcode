@@ -261,7 +261,6 @@ function useSettingsIndexSections(): SettingsListSection[] {
         page("SettingsResources", "wrench.and.screwdriver", gt`Skills, commands and MCP`),
         page("SettingsPlugins", "puzzlepiece.extension", gt`Plugins`),
         page("SettingsScheduledTasks", "clock", gt`Automations`),
-        serverPage("SettingsTools", "wrench.and.screwdriver", gt`Tools`),
       ],
     },
     {

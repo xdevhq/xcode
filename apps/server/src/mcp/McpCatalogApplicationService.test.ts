@@ -34,7 +34,6 @@ import { ProjectMcpOAuth } from "./ProjectMcpOAuth.ts";
 import { runWorkflowFeatureMigrations } from "../persistence/WorkflowFeatureMigrations.ts";
 
 const noNotices = Layer.succeed(McpSignInNotices, {
-  announce: () => Effect.void,
   announceCatalog: () => Effect.void,
 });
 

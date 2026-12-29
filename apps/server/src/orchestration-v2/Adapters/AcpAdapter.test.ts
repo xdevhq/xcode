@@ -6,7 +6,6 @@ import { assert, describe, it } from "@effect/vitest";
 import {
   CheckpointId,
   EnvironmentId,
-  McpServerName,
   type ModelSelection,
   type OrchestrationV2HarnessThread,
   type OrchestrationV2TurnItem,
@@ -2477,121 +2476,6 @@ describe("AcpAdapter", () => {
         ["before the notice, after the notice"],
       );
     }).pipe(Effect.provide(layerTest)),
-  );
-
-  it.effect.each([
-    {
-      name: "warns once per native session for unbridged HTTP servers while keeping gateway-bridged ones",
-      advertisesHttp: false,
-      acceptsHttpMcpServers: undefined,
-      includeUnbridgedHttp: true,
-      noticed: 2,
-    },
-    {
-      name: "stays quiet when every HTTP server is bridged through the MCP gateway",
-      advertisesHttp: false,
-      acceptsHttpMcpServers: undefined,
-      includeUnbridgedHttp: false,
-      noticed: 0,
-    },
-    {
-      name: "stays quiet when the agent advertises http",
-      advertisesHttp: true,
-      acceptsHttpMcpServers: undefined,
-      includeUnbridgedHttp: true,
-      noticed: 0,
-    },
-    {
-      name: "stays quiet when the flavor accepts unadvertised HTTP MCP servers",
-      advertisesHttp: false,
-      acceptsHttpMcpServers: true,
-      includeUnbridgedHttp: true,
-      noticed: 0,
-    },
-  ] as const)(
-    "skipped HTTP MCP notice $name",
-    ({ advertisesHttp, acceptsHttpMcpServers, includeUnbridgedHttp, noticed }) =>
-      Effect.gen(function* () {
-        const instanceId = HarnessInstanceId.make("acp-test-skipped-mcp");
-        const threadId = ThreadId.make("thread-acp-skipped-mcp");
-        const endpoint = "http://127.0.0.1:43123/mcp";
-        const http = (name: string, url = `https://${name}.example/mcp`) => ({
-          name,
-          transport: { type: "http" as const, url, headers: [] },
-        });
-        yield* setMcpSession({
-          id: "skipped-mcp",
-          threadId,
-          instanceId,
-          endpoint,
-          tools: {
-            servers: [
-              ...(includeUnbridgedHttp ? [http("linear")] : []),
-              {
-                name: "local",
-                transport: { type: "stdio" as const, command: "/bin/true", args: [], env: [] },
-              },
-              http("notes", `${endpoint}/up/notes`),
-              ...(includeUnbridgedHttp ? [http("sentry")] : []),
-            ],
-            disabledSkills: [],
-            fingerprint: "skipped-mcp",
-          },
-        });
-        let sessionCounter = 0;
-        const init = acpInit({
-          agentCapabilities: {
-            loadSession: true,
-            ...(advertisesHttp ? { mcpCapabilities: { http: true } } : {}),
-          },
-        });
-        const acp = yield* openAcpHarness({
-          instanceId,
-          threadId,
-          runtime: () => ({
-            sessionId: `mock-skipped-mcp-session-${++sessionCounter}`,
-            initializeResult: init,
-            ...(acceptsHttpMcpServers === undefined ? {} : { acceptsHttpMcpServers }),
-            onNewSession: () =>
-              Effect.succeed(
-                acpStartResult(`mock-skipped-mcp-session-${++sessionCounter}`, {
-                  initializeResult: init,
-                  ...(acceptsHttpMcpServers === undefined ? {} : { acceptsHttpMcpServers }),
-                }),
-              ),
-          }),
-        });
-        yield* acp.thread.turn("turn 1");
-        yield* acp.thread.turn("turn 2");
-        const freshThread = yield* acp.harness.session.ensureThread({
-          threadId,
-          modelSelection: acp.modelSelection,
-          runtimePolicy: acp.runtimePolicy,
-          existingHarnessThread: { ...acp.thread.currentHarnessThread(), nativeThreadRef: null },
-          forceNewNativeThread: true,
-        });
-        yield* acp.harness.session.startTurn(yield* acp.turnInputFor(freshThread, "turn 3", 3));
-        yield* acp.harness.awaitEventOf("turn.terminal", (e) => e.runOrdinal === 3);
-
-        assert.deepEqual(
-          (acp.controller().attachedInput().mcpServers ?? []).map((s) => s.name),
-          includeUnbridgedHttp
-            ? ["xcode", "linear", "local", "sentry", "notes"]
-            : ["xcode", "local", "notes"],
-        );
-        assert.deepEqual(
-          acp
-            .items()
-            .flatMap((i) =>
-              i.type === "system_notice" ? [{ message: i.message, level: i.level }] : [],
-            ),
-          Array.from({ length: noticed }, () => ({
-            message:
-              "MCP servers skipped: linear, sentry\n\nThis agent does not accept MCP servers that connect over HTTP, so X Code left them out of this session. Local command servers and signed-in servers routed through the MCP gateway still work.",
-            level: "warning" as const,
-          })),
-        );
-      }).pipe(Effect.provide(layerTest)),
   );
 
   it.effect("projects ACP v2 fidelity updates and terminalizes empty successful Bash tools", () =>
@@ -5599,7 +5483,7 @@ describe("AcpAdapter", () => {
       }).pipe(Effect.provide(layerTest)),
   );
 
-  it.effect("looks up each stdio MCP command once per session open, not for terminal env", () =>
+  it.effect("gives the agent's terminals the thread's id and MCP credential", () =>
     Effect.gen(function* () {
       const instanceId = HarnessInstanceId.make("acp-mcp-paths");
       const threadId = ThreadId.make("thread-acp-mcp-paths");
@@ -5612,40 +5496,8 @@ describe("AcpAdapter", () => {
         endpoint: "http://127.0.0.1:43123/mcp",
         authorizationHeader: "Bearer paths-token",
         browserToolsAvailable: true,
-        tools: {
-          servers: [
-            {
-              name: McpServerName.make("srv-1"),
-              transport: { type: "stdio", command: "srv1-bin", args: [], env: [] },
-            },
-            {
-              name: McpServerName.make("srv-missing"),
-              transport: { type: "stdio", command: "missing-bin", args: [], env: [] },
-            },
-          ],
-          disabledSkills: [],
-          fingerprint: "two-stdio-servers",
-        },
       });
-      let lookups = 0;
-      const opened = yield* openAcpHarness({
-        instanceId,
-        threadId,
-        clientTerminals: {},
-      }).pipe(
-        Effect.provideService(SpawnExecutableResolution, (command) => {
-          lookups += 1;
-          return command === "missing-bin" ? undefined : `/resolved/${command}`;
-        }),
-      );
-
-      assert.equal(lookups, 2);
-      assert.deepEqual(
-        opened.runtimeInputs[0]?.mcpServers?.flatMap((server) =>
-          "command" in server && server.name !== "xcode" ? [server.command] : [],
-        ),
-        ["/resolved/srv1-bin", "missing-bin"],
-      );
+      const opened = yield* openAcpHarness({ instanceId, threadId, clientTerminals: {} });
       const controller = opened.controller();
       const terminal = yield* controller.createTerminal({
         sessionId: SESSION_ID,

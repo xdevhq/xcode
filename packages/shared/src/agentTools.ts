@@ -1,39 +1,11 @@
 import type { ServerSettings, ThreadToolOverrides, ProjectId } from "@xcode/contracts";
 import { mergeProjectDisabledSkills } from "./projectSettings.ts";
 
-type EffectiveTools = Pick<ServerSettings, "disabledSkills" | "mcpServers">;
-
-export function isSkillDisabled(disabledSkills: ReadonlyArray<string>, name: string): boolean {
-  const lowered = name.toLowerCase();
-  return disabledSkills.some((entry) => entry.toLowerCase() === lowered);
-}
-
-/** Whether X itself gives agents a server named `name`, on the environment or in any project. */
-export function isXcodeMcpServer(
-  settings: Pick<ServerSettings, "mcpServers" | "projectSettingsOverrides">,
+/** Whether X Code's agent sessions skip the agent's own server `name`. */
+export const isAgentMcpServerOff = (
+  settings: Pick<ServerSettings, "disabledAgentMcpServers">,
   name: string,
-): boolean {
-  return (
-    Object.hasOwn(settings.mcpServers, name) ||
-    Object.values(settings.projectSettingsOverrides).some(
-      (project) => project?.mcpServers?.[name]?.transport !== undefined,
-    )
-  );
-}
-
-/**
- * Whether X's agent sessions skip the agent's own server `name`. A server X gives agents has its
- * own switch in `mcpServers`, so the list never reaches it.
- */
-export function isAgentMcpServerOff(
-  settings: Pick<
-    ServerSettings,
-    "disabledAgentMcpServers" | "mcpServers" | "projectSettingsOverrides"
-  >,
-  name: string,
-): boolean {
-  return settings.disabledAgentMcpServers.includes(name) && !isXcodeMcpServer(settings, name);
-}
+): boolean => settings.disabledAgentMcpServers.includes(name);
 
 /** Whether a command server starts with every session. A project's own server has its own choice. */
 export function mcpServerStartsEagerly(
@@ -70,26 +42,12 @@ export function threadToolOverridesEqual(
   );
 }
 
-/**
- * Settings' tools with a thread's overrides applied: the thread wins. A server
- * the settings don't define is skipped; skill names match ignoring case.
- */
-export function applyThreadToolOverrides<Tools extends EffectiveTools>(
-  effective: Tools,
+/** The skills a thread leaves out: settings' list with the thread's own switches, which win. */
+export const threadDisabledSkills = (
+  disabledSkills: ReadonlyArray<string>,
   overrides: ThreadToolOverrides | undefined,
-): Tools {
-  const servers = overrides?.mcpServers ?? {};
-  const skills = overrides?.skills ?? {};
-  if (Object.keys(servers).length === 0 && Object.keys(skills).length === 0) return effective;
-  const mcpServers = Object.fromEntries(
-    Object.entries(effective.mcpServers).map(([name, server]) => [
-      name,
-      Object.hasOwn(servers, name) ? { ...server, enabled: servers[name]! } : server,
-    ]),
-  ) as Tools["mcpServers"];
-  const disabledSkills = mergeProjectDisabledSkills(
-    effective.disabledSkills,
-    Object.fromEntries(Object.entries(skills).map(([name, on]) => [name, !on])),
+): ReadonlyArray<string> =>
+  mergeProjectDisabledSkills(
+    disabledSkills,
+    Object.fromEntries(Object.entries(overrides?.skills ?? {}).map(([name, on]) => [name, !on])),
   );
-  return { ...effective, mcpServers, disabledSkills };
-}

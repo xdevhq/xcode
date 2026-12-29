@@ -38,7 +38,6 @@ import {
   type ModelSelection,
   type PlanId,
   type HarnessApprovalDecision,
-  mcpServerVariableRecord,
   type HarnessInstanceId,
   type RunId,
   type RuntimeRequestId,
@@ -68,7 +67,6 @@ import * as OpenCode2Client from "./OpenCode2Client.ts";
 import * as OpenCode2Server from "./OpenCode2Server.ts";
 import * as OpenCodeRuntime from "../OpenCodeRuntime.ts";
 import { readableProviderErrorMessage } from "../providerErrorMessage.ts";
-import * as McpHarnessSession from "@xcode/harness-core/server/mcpSession";
 import * as McpHarnessSessions from "@xcode/harness-core/server/McpHarnessSessions";
 import type { McpHarnessSessionConfig } from "@xcode/harness-core/server/mcpSession";
 import {
@@ -385,16 +383,6 @@ interface ThreadState {
         catalog?: OwnMcpServer;
       })
     | undefined;
-  /** The user's MCP servers OpenCode may hold for this thread, kept until a removal succeeds. */
-  userMcp: Array<{
-    readonly name: string;
-    readonly directory: string;
-    start?: {
-      readonly fiber: Fiber.Fiber<void>;
-      /** Ends with the start, or before it when that takes too long. */
-      readonly wait: Fiber.Fiber<unknown>;
-    };
-  }>;
   instructions: string | undefined;
   /** What this thread's native subagents are told, and the sessions that have it. */
   subagentInstructions: { readonly value: string; readonly sessions: Set<string> } | undefined;
@@ -461,47 +449,13 @@ export const xcodeMcpServerName = Effect.fn("xcodeMcpServerName")(function* (thr
 });
 
 /**
- * The user's servers are registered per directory like X Code's own, so each
- * thread registers its own copies under `xcu-<thread digest>-<name>` (at most
- * 61 characters, under OpenCode's 64) and its rules allow only those.
- */
-const userMcpServerPrefix = Effect.fn("userMcpServerPrefix")(function* (threadId: string) {
-  const crypto = yield* Digest.Digest;
-  const digest = yield* crypto
-    .digest(Digest.sha256, new TextEncoder().encode(threadId))
-    .pipe(Effect.orDie);
-  return `xcu-${Hex.encode(digest).slice(0, 8)}`;
-});
-
-/**
  * The rules that keep X Code's MCP servers to their own thread, after the mode's:
  * the last matching rule wins, so every thread's X Code server is denied and then
  * this thread's own is allowed again, in every mode. A subagent's session
  * inherits the thread's.
  */
-const mcpRules = (
-  mcpServerName: string | null,
-  userMcpServers: ReadonlyArray<string>,
-  staleUserMcpServers: ReadonlyArray<string>,
-): ReadonlyArray<Rule> => [
-  ...(mcpServerName === null
-    ? []
-    : [
-        { action: "xcode-*", resource: "*", effect: "deny" as const },
-        { action: `${mcpServerName}_*`, resource: "*", effect: "allow" as const },
-      ]),
-  // Registrations are shared per directory, so another thread's user servers
-  // are denied even when this thread has none of its own.
-  ...(mcpServerName === null && userMcpServers.length === 0 && staleUserMcpServers.length === 0
-    ? []
-    : [rule("xcu-*", "deny")]),
-  // Only the servers settings give the thread, so one X Code failed to remove stays denied. Names may
-  // hold "_", so `docs_*` also matches `docs_wiki`'s tools: the longer pattern goes last and wins.
-  ...[
-    ...userMcpServers.map((name) => rule(`${name}_*`, "allow")),
-    ...staleUserMcpServers.map((name) => rule(`${name}_*`, "deny")),
-  ].toSorted((left, right) => left.action.length - right.action.length),
-];
+const mcpRules = (mcpServerName: string | null): ReadonlyArray<Rule> =>
+  mcpServerName === null ? [] : [rule("xcode-*", "deny"), rule(`${mcpServerName}_*`, "allow")];
 
 // Stored OpenCode code jobs also use the session permissions. Keep automation.list available.
 const nativeSchedulerDenials = ["create", "update", "pause", "resume", "delete"].map((tool) =>
@@ -512,10 +466,6 @@ interface UserToolRules {
   /** OpenCode's `browser` tools need its desktop app, which a server X Code started never has. */
   readonly denyNativeBrowser: boolean;
   readonly denyNativeScheduler: boolean;
-  /** Registered names of the thread's MCP servers. */
-  readonly mcpServers: ReadonlyArray<string>;
-  /** Registered names OpenCode may still hold that settings no longer give the thread. */
-  readonly staleMcpServers: ReadonlyArray<string>;
   readonly disabledSkills: ReadonlyArray<string>;
 }
 
@@ -546,7 +496,7 @@ const sessionRules = (
   // Plan edits are re-allowed only for plan paths; free-tier sessions refuse denied shell/read.
   ...(policy.interactionMode === "plan" ? [rule("edit", "deny")] : []),
   ...paths,
-  ...mcpRules(mcpServerName, userTools.mcpServers, userTools.staleMcpServers),
+  ...mcpRules(mcpServerName),
   ...(userTools.denyNativeBrowser ? [rule("browser", "deny")] : []),
   ...(userTools.denyNativeScheduler ? nativeSchedulerDenials : []),
   // Skills the user switched off follow every allow, including saved grants.
@@ -953,9 +903,6 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Ha
   const declineNotes = new Set<string>();
   const mcpServerNameFor = (threadId: string) =>
     xcodeMcpServerName(threadId).pipe(Effect.provideService(Digest.Digest, crypto));
-  const userMcpPrefixFor = (threadId: string) =>
-    userMcpServerPrefix(threadId).pipe(Effect.provideService(Digest.Digest, crypto));
-
   const borrow = Effect.gen(function* () {
     const lent = yield* Deferred.make<
       OpenCode2Server.OpenCode2Connection,
@@ -1181,7 +1128,6 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Ha
       strandedSteers: new Set(),
       externalPrompts: new Map(),
       mcp: undefined,
-      userMcp: [],
       instructions: undefined,
       subagentInstructions: undefined,
       deliveredAppNotes: new Map(),
@@ -5419,7 +5365,6 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Ha
       thread: Pick<ThreadState, "directory" | "agent" | "grants">,
       policy: RulesPolicy,
       appThreadId: string | null,
-      registered: ReadonlyArray<{ readonly name: string }> = [],
     ) {
       const plan = policy.interactionMode === "plan";
       const paths =
@@ -5430,13 +5375,6 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Ha
         appThreadId === null
           ? undefined
           : (yield* mcpSessions.read(ThreadId.make(appThreadId)))?.tools;
-      const servers = tools?.servers ?? [];
-      const prefix =
-        appThreadId === null || servers.length === 0
-          ? undefined
-          : yield* userMcpPrefixFor(appThreadId);
-      const mcpServers =
-        prefix === undefined ? [] : servers.map((server) => `${prefix}-${server.name}`);
       return sessionRules(
         policy,
         paths,
@@ -5448,10 +5386,6 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Ha
           // External servers never receive X Code's scheduler. A temporary MCP failure on a managed
           // server must not silently send a follow-up outside the thread.
           denyNativeScheduler: appThreadId !== null && !connection.external,
-          mcpServers,
-          staleMcpServers: registered
-            .map((mcp) => mcp.name)
-            .filter((name) => !mcpServers.includes(name)),
           disabledSkills: tools?.disabledSkills ?? [],
         },
       );
@@ -5459,7 +5393,7 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Ha
 
     const writeRules = Effect.fnUntraced(function* (state: ThreadState, policy: RulesPolicy) {
       const root = rootOf(state);
-      const rules = yield* rulesFor(state, policy, root.harnessThread.appThreadId, root.userMcp);
+      const rules = yield* rulesFor(state, policy, root.harnessThread.appThreadId);
       if (!sameRules(state.rules, rules)) {
         yield* client.session.update({
           sessionID: Session.ID.make(state.sessionId),
@@ -5848,7 +5782,7 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Ha
       return fiber;
     });
 
-    const addMcp = (mcp: McpTarget, config: Mcp.LocalConfig | Mcp.RemoteConfig) =>
+    const addMcp = (mcp: McpTarget, config: Mcp.RemoteConfig) =>
       writeMcp(
         mcp,
         client.mcp
@@ -5883,138 +5817,16 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Ha
     const removeBuiltInMcp = (mcp: NonNullable<ThreadState["mcp"]>) =>
       Effect.forEach(builtInMcpServers(mcp), removeMcp, { concurrency: 2, discard: true });
 
-    // User servers an unloaded thread failed to remove, retried at shutdown.
-    const strandedUserMcp: Array<McpTarget> = [];
-
     // The session's fibers have ended by now, so these removals are sent directly.
     yield* Effect.addFinalizer(() =>
       Effect.forEach(
-        [
-          ...[...threads.values()].flatMap((state) => [
-            ...(state.mcp === undefined ? [] : builtInMcpServers(state.mcp)),
-            ...state.userMcp,
-          ]),
-          ...strandedUserMcp,
-        ],
+        [...threads.values()].flatMap((state) =>
+          state.mcp === undefined ? [] : builtInMcpServers(state.mcp),
+        ),
         (mcp) => deleteMcp(mcp, "5 seconds"),
         { concurrency: 8, discard: true },
       ),
     );
-
-    /**
-     * Registers the thread's MCP servers every turn, since idle Location
-     * eviction drops them, and removes the ones settings no longer give it.
-     * Each server is optional: one OpenCode rejects is logged and the turn still runs.
-     */
-    const prepareUserMcp = Effect.fnUntraced(function* (
-      state: ThreadState,
-      threadId: ThreadId,
-      directory: string,
-      mcpSession: McpHarnessSessionConfig | undefined,
-    ) {
-      // Unlike X Code's own endpoint, the user's servers do not depend on reaching
-      // X Code, so an external OpenCode server gets them too.
-      const servers = mcpSession?.tools?.servers ?? [];
-      if (servers.length === 0 && state.userMcp.length === 0) return;
-      const prefix = yield* userMcpPrefixFor(threadId);
-      const wanted = new Set(servers.map((server) => `${prefix}-${server.name}`));
-      // One whose removal fails stays tracked, so the next turn or Stop retries it.
-      state.userMcp = yield* Effect.filter(
-        state.userMcp,
-        (mcp) =>
-          mcp.directory === directory && wanted.has(mcp.name)
-            ? Effect.succeed(true)
-            : removeMcp(mcp).pipe(Effect.map((removed) => !removed)),
-        { concurrency: 8 },
-      );
-      let fresh = false;
-      const toAdd = servers.map((server) => {
-        const name = `${prefix}-${server.name}`;
-        let mcp = state.userMcp.find(
-          (entry) => entry.name === name && entry.directory === directory,
-        );
-        if (mcp === undefined) {
-          mcp = { name, directory };
-          // Tracked before the add, so Stop also removes one an interruption cut short.
-          state.userMcp.push(mcp);
-          fresh = true;
-        }
-        return { server, mcp };
-      });
-      yield* Effect.forEach(
-        toAdd,
-        Effect.fnUntraced(function* ({ server, mcp }) {
-          // One start at a time: a second one beside it could connect the server twice.
-          // Its settings stay the same meanwhile: X Code reads them only when it attaches the thread.
-          if (mcp.start === undefined || mcp.start.fiber.pollUnsafe() !== undefined) {
-            // OpenCode adds one server of a directory at a time and connects it before the next, so
-            // one that hangs would hold up all others. Added disabled, each connects on its own.
-            const config =
-              server.transport.type === "stdio"
-                ? new Mcp.LocalConfig({
-                    type: "local",
-                    command: [server.transport.command, ...server.transport.args],
-                    environment: mcpServerVariableRecord(server.transport.env),
-                    disabled: true,
-                  })
-                : new Mcp.RemoteConfig({
-                    type: "remote",
-                    url: server.transport.url,
-                    headers: mcpServerVariableRecord(server.transport.headers),
-                    disabled: true,
-                  });
-            const target = { server: mcp.name, location: { directory } };
-            const reconnecting = yield* Deferred.make<void>();
-            const fiber = yield* addMcp(mcp, config).pipe(
-              Effect.andThen(client.mcp.list({ location: { directory } })),
-              // The answer can get lost, and asking again changes nothing.
-              Effect.retry({ times: 2 }),
-              Effect.flatMap(({ data }) => {
-                // Re-adding an unchanged config keeps its connection, or its failure.
-                const status = data.find(({ name }) => name === mcp.name)?.status.status;
-                if (status === "disabled") return client.mcp.connect(target);
-                // Turns do not wait for this one: a broken server would slow each of them.
-                if (status === "failed")
-                  return Deferred.succeed(reconnecting, undefined).pipe(
-                    Effect.andThen(client.mcp.connect(target)),
-                  );
-                return Effect.void;
-              }),
-              // Longer than OpenCode tries: a connect cut short can leave the server pending.
-              Effect.timeout("1 minute"),
-              Effect.catchCause((cause) =>
-                Effect.logWarning("Could not start an MCP server in OpenCode.", {
-                  server: server.name,
-                  errorTag: causeErrorTag(cause),
-                  reasonCount: cause.reasons.length,
-                }),
-              ),
-              Effect.forkIn(sessionScope, { startImmediately: true }),
-            );
-            const wait = yield* Effect.raceFirst(
-              Fiber.await(fiber),
-              Deferred.await(reconnecting),
-            ).pipe(
-              Effect.timeoutOrElse({
-                duration: INVENTORY_TIMEOUT,
-                orElse: () =>
-                  Effect.logWarning("An MCP server in OpenCode is still starting.", {
-                    server: server.name,
-                  }),
-              }),
-              Effect.forkIn(sessionScope, { startImmediately: true }),
-            );
-            mcp.start = { fiber, wait };
-          }
-          yield* Fiber.await(mcp.start.wait);
-        }),
-        { concurrency: "unbounded", discard: true },
-      );
-      // As for X Code's server: before 2.2.6 a new server's tools load 100 ms after it connects.
-      if (fresh && compareSemverVersions(connection.version, "2.2.6") < 0) {
-        yield* Effect.sleep(MCP_TOOL_RELOAD_SETTLE);
-      }
-    });
 
     /** Adds one of X Code's own servers and reconnects it if OpenCode left it failed. True once connected. */
     const connectOwnMcp = Effect.fnUntraced(function* (mcp: OwnMcpServer, endpoint: string) {
@@ -6165,18 +5977,6 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Ha
           yield* startCatalogMcp(mcp, mcp.catalogEndpoint, mcpSession!);
         }
       }
-      yield* prepareUserMcp(
-        state,
-        turnInput.threadId,
-        directory,
-        connection.external
-          ? mcpSession
-          : yield* McpHarnessSession.withCommandsOnFirstUse(mcpSession, {
-              agent: "opencode",
-              cwd: directory,
-              environment: connection.environment,
-            }),
-      );
       const runtime = {
         agentFeedback: mcpAvailable ? (turnInput.agentFeedback ?? "off") : "off",
         harness: "OpenCode",
@@ -7554,19 +7354,7 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Ha
           childOwners.delete(child);
           threads.delete(child);
         }
-        // Together: OpenCode can hold back every removal in a directory, and an unload is cut short.
-        const [, stranded] = yield* Effect.all(
-          [
-            state.mcp === undefined ? Effect.void : removeBuiltInMcp(state.mcp),
-            Effect.filter(
-              state.userMcp,
-              (mcp) => removeMcp(mcp).pipe(Effect.map((removed) => !removed)),
-              { concurrency: 8 },
-            ),
-          ],
-          { concurrency: 2 },
-        );
-        strandedUserMcp.push(...stranded);
+        if (state.mcp !== undefined) yield* removeBuiltInMcp(state.mcp);
       }),
       respondToRuntimeRequest: Effect.fn("OpenCode2Adapter.respondToRuntimeRequest")(
         function* (requestInput) {
