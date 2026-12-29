@@ -179,6 +179,7 @@ const EMPTY_MODEL_JUMP_LABELS = new Map<string, string>();
 const MODEL_LIST_ESTIMATED_ITEM_SIZE = 32;
 // Rendered heights in `--spacing` units. Chrome is the search box and list padding, plus a 1px border.
 const ROW_UNITS = 8;
+const PROVIDER_ROW_UNITS = 11;
 const ROW_SEPARATOR_UNITS = 0.5;
 const LIST_CHROME_UNITS = 15.5;
 
@@ -652,22 +653,26 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   // Fit the tallest tab so switching tabs never resizes the popup and moves the rail under the cursor.
   const tallestTabUnits = (() => {
     const unitsByTab = new Map<HarnessInstanceId | "favorites", number>();
-    const addRow = (tab: HarnessInstanceId | "favorites") => {
+    const addRow = (tab: HarnessInstanceId | "favorites", rowUnits = ROW_UNITS) => {
       const previous = unitsByTab.get(tab);
       unitsByTab.set(
         tab,
-        previous === undefined ? ROW_UNITS : previous + ROW_SEPARATOR_UNITS + ROW_UNITS,
+        previous === undefined ? rowUnits : previous + ROW_SEPARATOR_UNITS + rowUnits,
       );
     };
     const tabsWithLegacyRow = new Set<HarnessInstanceId>();
     for (const model of flatModels) {
       if (!matchesLockedHarness(model)) continue;
       const isFavorite = favoritesSet.has(harnessModelKey(model.instanceId, model.slug));
-      if (isFavorite) addRow("favorites");
+      const rowUnits = model.provider ? PROVIDER_ROW_UNITS : ROW_UNITS;
+      if (isFavorite) addRow("favorites", rowUnits);
       if (model.isLegacy && !isFavorite) {
         tabsWithLegacyRow.add(model.instanceId);
       } else {
-        addRow(model.instanceId);
+        const hasHeading = providersByInstance
+          .get(model.instanceId)
+          ?.some((provider) => provider.name === model.provider);
+        addRow(model.instanceId, hasHeading ? ROW_UNITS : rowUnits);
       }
     }
     for (const instanceId of tabsWithLegacyRow) addRow(instanceId);
@@ -1237,6 +1242,12 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                     slug={model.slug}
                     name={model.name}
                     provider={model.provider}
+                    showProvider={
+                      model.provider === undefined ||
+                      !providerSectionByKey.has(
+                        modelPickerProviderSectionKey(model.instanceId, model.provider),
+                      )
+                    }
                     instanceId={model.instanceId}
                     driverKind={model.driverKind}
                     harnessDisplayName={model.instanceDisplayName}
