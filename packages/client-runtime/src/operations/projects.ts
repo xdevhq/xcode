@@ -41,7 +41,11 @@ import {
   hasUnrepresentableProjectPathWhitespace,
 } from "../state/projects.ts";
 import type { EnvironmentProject } from "../state/models.ts";
-import { sourceControlClients, readHostCredentialSettings } from "../sourceControlClients.ts";
+import {
+  sourceControlClients,
+  readHostCredentialSettings,
+  sourceControlProviderName,
+} from "../sourceControlClients.ts";
 import type { SourceControlDefinition } from "../sourceControlClients.ts";
 import { mSource, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
@@ -301,7 +305,7 @@ export function buildAddProjectRemoteSourceReadiness(
         hint:
           Option.getOrNull(provider.auth.detail) ??
           resolve(
-            msg`${{ provider: provider.label }} is not authenticated. Open Source Control settings for setup guidance.`,
+            msg`${{ provider: sourceControlProviderName(provider.kind, provider.label) }} is not authenticated. Open Source Control settings for setup guidance.`,
           ),
       };
     }

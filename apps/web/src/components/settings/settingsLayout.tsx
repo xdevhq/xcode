@@ -15,7 +15,6 @@ import {
   useContext,
   useId,
 } from "react";
-
 import { cn } from "../../lib/utils";
 import { WorkspacePageContainer, type WorkspacePageWidth } from "../WorkspacePageContainer";
 import { Button } from "../ui/button";
@@ -30,10 +29,10 @@ import {
   overrideChangesField,
   type ProjectOverrideEntry,
   type ScopedSettingsTarget,
-  scopedSettingsAreMixed,
   scopedSettingsSource,
   type SettingField,
 } from "./scopedSettings";
+import { scopedSettingsAreMixed } from "@xcode/client-runtime/scoped-settings";
 import { useClearProjectOverrides, useClearScopedSettings } from "./useScopedSettings";
 import {
   isEnvironmentSettingCustomized,

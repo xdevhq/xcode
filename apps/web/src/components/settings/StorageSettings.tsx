@@ -26,7 +26,6 @@ import { toastManager } from "../ui/toast";
 import { getMessages, mSource, msg, T, useGT, useMessages, Var, plural, part } from "gt-react";
 import { useFormattingLocale } from "../../i18n/I18nProvider";
 import type { MessageResolver } from "../../i18n/messages";
-
 import { Input } from "../ui/input";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Switch } from "../ui/switch";
@@ -63,6 +62,7 @@ import { useEnvironmentQuery } from "../../state/query";
 import { environmentThreadShells } from "../../state/threads";
 import { useThreadTitle } from "../../state/threadTitles";
 import { buildThreadRouteParams } from "../../threadRoutes";
+import { WORKTREE_KEEP_WHEN } from "@xcode/client-runtime/worktree-cleanup-settings";
 
 export function WorktreesDirectoryRow() {
   const setting = useSearchableSetting();
@@ -311,12 +311,6 @@ function RetentionControl({
     </div>
   );
 }
-
-const KEEP_WHEN_LABELS = {
-  "any-local-files": msg("Any local files"),
-  "uncommitted-changes": msg("Uncommitted changes"),
-  "tracked-changes": msg("Edited tracked files"),
-} as const;
 
 function lastRunSummary(
   entries: readonly { readonly label: string; readonly counts: string }[],
@@ -931,19 +925,15 @@ export function WorktreeCleanupSection() {
                         <SelectValue>
                           {ruleStatus("worktreeKeepWhen")
                             ? gt`Mixed`
-                            : messages(KEEP_WHEN_LABELS[settings.worktreeKeepWhen])}
+                            : messages(WORKTREE_KEEP_WHEN[settings.worktreeKeepWhen].label)}
                         </SelectValue>
                       </SelectTrigger>
                       <SelectPopup align="end" alignItemWithTrigger={false}>
-                        <SelectItem value="any-local-files">
-                          <T>Any local files</T>
-                        </SelectItem>
-                        <SelectItem value="uncommitted-changes">
-                          <T>Uncommitted changes</T>
-                        </SelectItem>
-                        <SelectItem value="tracked-changes">
-                          <T>Edited tracked files</T>
-                        </SelectItem>
+                        {Object.entries(WORKTREE_KEEP_WHEN).map(([value, { label }]) => (
+                          <SelectItem key={value} value={value}>
+                            {messages(label)}
+                          </SelectItem>
+                        ))}
                       </SelectPopup>
                     </Select>
                   }

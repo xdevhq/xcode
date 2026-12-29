@@ -1,12 +1,11 @@
 import { describe, expect, it } from "vite-plus/test";
-
 import {
   emptyHostAccountGroup,
   newOverrideAccount,
   nextAccountRules,
   nextHostAccountChoices,
   withSavedRuleHosts,
-} from "./SourceControlAccountSettings.logic";
+} from "./sourceControlAccounts.ts";
 
 describe("nextHostAccountChoices", () => {
   it("pins an account, keeps other hosts, and drops a host back on the CLI defaults", () => {

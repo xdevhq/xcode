@@ -17,7 +17,6 @@ import type { ReactNode } from "react";
 import { Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions } from "react-native";
 import { initialWindowMetrics } from "react-native-safe-area-context";
 import { useResolveClassNames } from "uniwind";
-
 import { AppText as Text } from "./components/ui/AppText";
 import { androidWorkspaceDestinationAnimation } from "./lib/android-workspace-navigation";
 import { FILE_PATH_LINK_PARAM } from "./lib/appLinking";
@@ -117,6 +116,8 @@ import { SettingsEnvironmentDetailRouteScreen } from "./features/settings/Settin
 import {
   SettingsIssueTrackerRouteScreen,
   SettingsSourceControlProviderRouteScreen,
+  SettingsIssueTrackerOverviewRouteScreen,
+  SettingsSourceControlHostRouteScreen,
 } from "./features/settings/SettingsSourceControlDetailRouteScreens";
 import { SettingsEnvironmentsRouteScreen } from "./features/settings/SettingsEnvironmentsRouteScreen";
 import { SettingsFollowUpRouteScreen } from "./features/settings/SettingsFollowUpRouteScreen";
@@ -200,6 +201,8 @@ import {
 } from "./features/settings/access/SettingsAccessRouteScreen";
 import { SettingsPairingLinkRouteScreen } from "./features/settings/access/SettingsPairingLinkRouteScreen";
 import { SettingsAccessClientRouteScreen } from "./features/settings/access/SettingsAccessClientRouteScreen";
+import { SettingsModelRouteScreen } from "./features/settings/ModelSetting";
+import { SettingsModelPickerRouteScreen } from "./features/settings/SettingsModelPickerRouteScreen";
 
 const settingsPage = () => pageRoute({ itemStyle: "standard" });
 
@@ -217,9 +220,13 @@ const ROUTE_TITLES: Readonly<Record<string, string | Msg>> = {
   SettingsPairingLink: msg("New pairing link"),
   SettingsEnvironmentNewThreads: msg("Threads"),
   SettingsEnvironmentSourceControl: msg("Source control & issues"),
+  SettingsSourceControlHost: msg({
+    context: "settings page of one source control provider",
+  })`Provider`,
   SettingsSourceControlProvider: msg({
     context: "settings page of one source control provider",
   })`Provider`,
+  SettingsIssueTrackerOverview: msg("Issue tracker"),
   SettingsIssueTracker: msg("Issue tracker"),
   SettingsEnvironmentAgentBehavior: msg("Threads"),
   SettingsWorktrees: msg("Worktrees"),
@@ -350,8 +357,16 @@ const SETTINGS_SCREENS = {
     linking: "settings/source-control",
     options: settingsPage(),
   }),
+  SettingsSourceControlHost: createNativeStackScreen({
+    screen: SettingsSourceControlHostRouteScreen,
+    options: settingsPage(),
+  }),
   SettingsSourceControlProvider: createNativeStackScreen({
     screen: SettingsSourceControlProviderRouteScreen,
+    options: settingsPage(),
+  }),
+  SettingsIssueTrackerOverview: createNativeStackScreen({
+    screen: SettingsIssueTrackerOverviewRouteScreen,
     options: settingsPage(),
   }),
   SettingsIssueTracker: createNativeStackScreen({
@@ -524,6 +539,14 @@ const SETTINGS_SCREENS = {
   SettingsScheduledTaskThread: createNativeStackScreen({
     screen: ScheduledTaskThreadPickerRouteScreen,
     options: settingsPage(),
+  }),
+  SettingsModelPicker: createNativeStackScreen({
+    screen: SettingsModelPickerRouteScreen,
+    options: THREAD_SETTINGS_ROUTE,
+  }),
+  SettingsModel: createNativeStackScreen({
+    screen: SettingsModelRouteScreen,
+    options: THREAD_SETTINGS_ROUTE,
   }),
   SettingsScheduledTaskModel: createNativeStackScreen({
     screen: ScheduledTaskModelPickerRouteScreen,

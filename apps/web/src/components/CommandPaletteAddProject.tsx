@@ -2,12 +2,14 @@ import {
   type AddProjectRemoteSource,
   type NewProjectPublishTarget,
 } from "@xcode/client-runtime/operations/projects";
-import { sourceControlClients } from "@xcode/client-runtime/source-control-clients";
+import {
+  sourceControlClients,
+  sourceControlProviderName,
+} from "@xcode/client-runtime/source-control-clients";
 import type { SourceControlProviderKind } from "@xcode/contracts";
 import { FolderGit2Icon, LinkIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { T, useGT } from "gt-react";
-
 import { sourceControlIcon } from "~/sourceControlPresentation";
 import { ITEM_ICON_CLASS } from "./CommandPalette.logic";
 import { Button } from "./ui/button";
@@ -105,7 +107,7 @@ export function NewProjectPublishHostPicker(props: {
       >
         <SelectTrigger size="xs" variant="ghost" aria-label={gt`Host for the new repository`}>
           <SelectValue>
-            {(kind: SourceControlProviderKind) => sourceControlClients.get(kind).label}
+            {(kind: SourceControlProviderKind) => sourceControlProviderName(kind)}
           </SelectValue>
         </SelectTrigger>
         <SelectPopup align="end" alignItemWithTrigger={false}>
@@ -113,7 +115,7 @@ export function NewProjectPublishHostPicker(props: {
             <SelectItem key={target.definition.kind} hideIndicator value={target.definition.kind}>
               <span className="inline-flex items-center gap-1.5">
                 {sourceControlHostIcon(target.definition, "size-3.5")}
-                {target.definition.label}
+                {sourceControlProviderName(target.definition.kind)}
               </span>
             </SelectItem>
           ))}

@@ -6,6 +6,7 @@ import type { EnvironmentConnectionPhase } from "@xcode/client-runtime/connectio
 import {
   sourceControlClients,
   type SourceControlDefinition,
+  sourceControlProviderName,
 } from "@xcode/client-runtime/source-control-clients";
 import { DEFAULT_KEYBINDINGS } from "@xcode/shared/keybindings";
 import * as Schema from "effect/Schema";
@@ -233,14 +234,17 @@ function sourceControlHostSearchItems(
 > {
   return definitions.flatMap((definition) => {
     if (!definition.settings) return [];
-    const names = [definition.label, ...(definition.searchKeywords ?? [])].join(" ");
+    const names = [
+      sourceControlProviderName(definition.kind),
+      ...(definition.searchKeywords ?? []),
+    ].join(" ");
     const { credentials } = definition;
     return [
       {
         id: sourceControlHostSettingsSearchId(definition.kind),
         title: credentials
-          ? msg`${{ label: definition.label }} accounts and token`
-          : msg`${{ label: definition.label }} credentials`,
+          ? msg`${{ label: sourceControlProviderName(definition.kind) }} accounts and token`
+          : msg`${{ label: sourceControlProviderName(definition.kind) }} credentials`,
         to: "/settings/source-control" as const,
         searchTerms: [
           credentials

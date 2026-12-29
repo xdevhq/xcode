@@ -1,7 +1,6 @@
 import type { ModelSelection, ProjectId, ServerHarness } from "@xcode/contracts";
 import type { UnifiedSettings } from "@xcode/contracts/settings";
-import { mSource, msg } from "gt-react";
-
+import { mSource } from "gt-react";
 import { resolveEffectiveDefaultModelSelection } from "../../modelSelection";
 import {
   resolveDefaultHarnessModelSelection,
@@ -9,6 +8,7 @@ import {
   type HarnessInstanceEntry,
 } from "../../harnessInstances";
 import type { MessageResolver } from "../../i18n/messages";
+import { modelProviderNote } from "@xcode/client-runtime/settings-models";
 
 export interface DefaultModelSettingsPresentation {
   readonly selection: ModelSelection | null;
@@ -48,16 +48,13 @@ export function resolveDefaultModelSettingsPresentation(
     !savedEntry.isAvailable ||
     resolved?.instanceId !== saved.instanceId
   ) {
-    return { selection: saved, harnessNote: harnessNote(savedEntry, resolve) };
+    return {
+      selection: saved,
+      harnessNote: modelProviderNote(savedEntry && { ...savedEntry, isAvailable: false }, resolve),
+    };
   }
   return {
     selection: resolveEffectiveDefaultModelSelection(input.settings, input.harnesses, resolved),
     harnessNote: null,
   };
-}
-
-function harnessNote(entry: HarnessInstanceEntry | undefined, resolve: MessageResolver): string {
-  if (!entry) return resolve(msg("This harness is not available on this environment."));
-  if (!entry.enabled) return resolve(msg`${{ provider: entry.displayName }} is turned off.`);
-  return resolve(msg`${{ provider: entry.displayName }} is unavailable.`);
 }

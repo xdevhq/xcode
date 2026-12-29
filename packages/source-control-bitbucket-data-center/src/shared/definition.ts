@@ -17,7 +17,6 @@ import {
 import { parseUrl } from "@xcode/shared/url";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-
 import { icon } from "./icon.ts";
 import {
   canonicalRepositoryName,
@@ -150,6 +149,7 @@ export const definition = defineSourceControl({
   kind: KIND,
   label: "Bitbucket Data Center",
   pickerLabel: "Bitbucket Data Center",
+  edition: "Data Center",
   icon,
   searchKeywords: ["stash", "bitbucket server", "self-hosted"],
   changeRequest: {

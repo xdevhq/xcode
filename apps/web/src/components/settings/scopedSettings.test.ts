@@ -13,7 +13,6 @@ import * as Cause from "effect/Cause";
 import { resolveWorktreeCleanup } from "@xcode/shared/projectSettings";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import type { SidebarProjectSnapshot } from "../../sidebarProjectGrouping";
 import {
@@ -25,10 +24,10 @@ import {
   planScopedSettingsClear,
   planScopedSettingsPatch,
   resolveScopedSettingsTargets,
-  scopedSettingsAreMixed,
   scopedSettingsSource,
   selectScopedSettingsEnvironments,
 } from "./scopedSettings";
+import { scopedSettingsAreMixed } from "@xcode/client-runtime/scoped-settings";
 import { resolveSettingsScope } from "./settingsScope";
 import { useUpdateScopedSettings } from "./useScopedSettings";
 

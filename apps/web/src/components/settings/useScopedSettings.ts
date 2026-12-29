@@ -15,9 +15,7 @@ import {
   type ServerSettings,
   type UnifiedSettings,
 } from "@xcode/contracts";
-
 import { persistClientSettingsPatch, useMergedSettings } from "../../hooks/useSettings";
-
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { readEnvironment } from "../../state/environments";
 import { serverEnvironment } from "../../state/server";
@@ -30,7 +28,6 @@ import {
   planProjectOverridesClear,
   planScopedSettingsClear,
   planScopedSettingsPatch,
-  scopedSettingsAreMixed,
   scopedSettingsSource,
   settlePendingScopedWrites,
   type ProjectOverrideEntry,
@@ -39,6 +36,7 @@ import {
   narrowSettingsScope,
   type ScopedSettingsTarget,
 } from "./scopedSettings";
+import { scopedSettingsAreMixed } from "@xcode/client-runtime/scoped-settings";
 import { targetsLackingModel } from "./useScopedModelAvailability";
 
 const readSettings = (environmentId: EnvironmentId) =>

@@ -175,12 +175,12 @@ export function useHarnessInstanceEditor(
           [environment],
           projectIds.map((id) => ({ environmentId, id })),
         ),
-        [
+        ([current]) => [
           {
             environmentId,
             patch: {
               projectSettingsOverrides: buildHarnessInstanceOverridePatch(
-                settings,
+                current?.environment.serverConfig.settings ?? settings,
                 projectIds,
                 instanceId,
                 enabled,
