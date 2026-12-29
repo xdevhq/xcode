@@ -35,6 +35,7 @@ import * as ProjectStore from "./ProjectStore.ts";
 import * as ThreadSearch from "./ThreadSearch.ts";
 import { plainSearchText, readableSearchText, rebuildMessageSearch } from "./messageSearchIndex.ts";
 import { resolveSearchThreadInput } from "../ws.ts";
+import { EXACT_PHRASE_GAP } from "@xcode/shared/paletteSearch";
 
 const layerTest = Layer.mergeAll(
   ThreadSearch.layer,
@@ -371,6 +372,27 @@ it.layer(layerTest)("ThreadSearch", (it) => {
       );
       assert.lengthOf((yield* search.search({ query: "needle", limit: 1 })).matches, 1);
       assert.deepEqual((yield* search.search({ query: "ne%le" })).matches, []);
+    }),
+  );
+
+  it.effect("finds an exact phrase at the widest formatting the matcher accepts", () =>
+    Effect.gen(function* () {
+      const projections = yield* ProjectionStore.ProjectionStoreV2;
+      const search = yield* ThreadSearch.ThreadSearch;
+      const project = ProjectId.make("project:search-formatted-phrase");
+      const threadId = ThreadId.make("thread:search-formatted-phrase");
+      yield* createProject(project);
+      yield* projections.apply(thread(threadId, project));
+      const gap = "** ".padEnd(EXACT_PHRASE_GAP, "*");
+      yield* projections.apply(
+        message(threadId, "formatted-phrase", "assistant", `run${gap}the${gap}app`),
+      );
+
+      const result = yield* search.search({ query: '"run the app"' });
+      assert.deepEqual(
+        result.matches.map((match) => match.threadId),
+        [threadId],
+      );
     }),
   );
 
