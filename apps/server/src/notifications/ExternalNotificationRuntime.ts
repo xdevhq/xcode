@@ -70,11 +70,19 @@ const threadFactSource = ({ threadId, projectId }: OrchestrationV2DomainEvent) =
 const messageFact = (
   event: OrchestrationV2DomainEvent,
   messageId: string,
-  notification: Pick<OrchestrationV2Notification, "outcome" | "summary">,
+  notification: Pick<OrchestrationV2Notification, "source" | "outcome" | "summary">,
   taskId?: string,
 ): ExternalNotificationDispatcher.ExternalNotificationFact => ({
   eventType: messageEventType[notification.outcome],
-  occurrenceId: JSON.stringify(["message", event.threadId, messageId]),
+  // A later CI failure rewrites the queued message in place, and is worth its own alert.
+  occurrenceId: JSON.stringify([
+    "message",
+    event.threadId,
+    messageId,
+    ...(notification.source.kind === "monitor" && notification.source.failureBatch
+      ? [notification.summary]
+      : []),
+  ]),
   legacyIdentity: JSON.stringify(["notification", event.threadId, messageId]),
   ...threadFactSource(event),
   timestamp: DateTime.formatIso(event.occurredAt),

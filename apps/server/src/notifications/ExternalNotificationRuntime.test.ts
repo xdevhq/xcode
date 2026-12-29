@@ -351,6 +351,24 @@ it.effect("live notifications preserve their persisted occurrence identity and a
         },
       ]);
     }
+    const failure = (summary: string) => ({
+      ...event,
+      payload: {
+        ...event.payload,
+        notification: {
+          source: { kind: "monitor" as const, failureBatch: true as const },
+          outcome: "failed" as const,
+          summary,
+        },
+      },
+    });
+    const occurrences = new Set<string>();
+    for (const summary of ["#1: lint failed", "#1: lint failed", "#1: unit failed"]) {
+      yield* PubSub.publish(domain, failure(summary));
+      yield* Queue.take(domainProcessed);
+      for (const fact of yield* Queue.clear(facts)) occurrences.add(fact.occurrenceId);
+    }
+    expect(occurrences.size).toBe(2);
   }).pipe(Effect.scoped, Effect.provide(infrastructure)),
 );
 
