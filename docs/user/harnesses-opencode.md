@@ -13,7 +13,7 @@ X Code detects your installed version automatically. OpenCode 1.x has **Limited 
 ## Local or external server
 
 - **Managed local server** (default): Leave **Server URL** empty. Uses your configured password, `OPENCODE_SERVER_PASSWORD`, or a generated password.
-- **External server**: Set **Server URL** and password in harness settings (does not forward local `OPENCODE_SERVER_PASSWORD`).
+- **External server**: Set **Server URL** and password in harness settings (does not forward local `OPENCODE_SERVER_PASSWORD`). It gets neither X Code's own tools nor the MCP servers in [Resources](./agent-resources.md#mcp-servers); add servers to its own config instead.
 - **Updating a local service**: When **Server URL** points to a local OpenCode background service (using its exact host/port—`127.0.0.1` for `0.0.0.0`, `[::1]` for `[::]`, not `localhost`), X Code upgrades the CLI and restarts the service (interrupting active turns; configure service env vars with `opencode service set env <name> <value>`). Other external servers must be restarted manually.
 
 ## Compaction, approvals, and catalog refresh
