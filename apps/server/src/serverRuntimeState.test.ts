@@ -19,6 +19,9 @@ import {
 import * as ProcessRunner from "./processRunner.ts";
 import * as ServerOwnership from "./serverOwnership.ts";
 import * as ServerRuntimeState from "./serverRuntimeState.ts";
+import { SERVER_EXIT_CODE_STATE_DIR_OWNED } from "@xcode/contracts";
+import * as Stream from "effect/Stream";
+import * as ChildProcess from "effect/process/ChildProcess";
 
 const startBesideBootService = Effect.fn("test.startBesideBootService")(function* (input: {
   readonly platform: "darwin" | "linux";
@@ -153,6 +156,40 @@ describe("server ownership", () => {
       assert.equal(attempts.filter((result) => result._tag === "Success").length, 1);
       const refused = attempts.find((result) => result._tag === "Failure");
       assert.equal(refused?.failure._tag, "ServerAlreadyRunningError");
+    }).pipe(Effect.provide(layerOwnership)),
+  );
+
+  it.live("xcode serve refuses an owned state directory without a stack trace", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-owner-serve-" });
+      const stateDir = path.join(baseDir, "userdata");
+      yield* ServerOwnership.holdServerOwnershipLock(path.join(stateDir, "server-runtime.json"));
+      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+      const child = yield* spawner.spawn(
+        ChildProcess.make(
+          process.execPath,
+          [
+            path.join(import.meta.dirname, "bin.ts"),
+            "serve",
+            baseDir,
+            "--base-dir",
+            baseDir,
+            "--host",
+            "127.0.0.1",
+          ],
+          { stdin: "ignore" },
+        ),
+      );
+      const [output, exitCode] = yield* Effect.all(
+        [child.all.pipe(Stream.decodeText(), Stream.mkString), child.exitCode],
+        { concurrency: "unbounded" },
+      );
+      assert.equal(exitCode, SERVER_EXIT_CODE_STATE_DIR_OWNED);
+      assert.include(output, `An X Code server already owns ${stateDir}.`);
+      assert.notInclude(output, "ServerAlreadyRunningError");
+      assert.notInclude(output, "serverOwnership.ts:");
     }).pipe(Effect.provide(layerOwnership)),
   );
 

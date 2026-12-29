@@ -42,6 +42,7 @@ import {
   readPersistedServerRuntimeState,
   type PersistedServerRuntimeState,
 } from "./serverRuntimeState.ts";
+import * as CliError from "effect/cli/CliError";
 
 export class ServerAlreadyRunningError extends Schema.TaggedError<ServerAlreadyRunningError>()(
   "ServerAlreadyRunningError",
@@ -52,6 +53,10 @@ export class ServerAlreadyRunningError extends Schema.TaggedError<ServerAlreadyR
 
   override get message(): string {
     return `An X Code server already owns ${this.stateDir}. Stop that server, or use a separate X Code home and pair with it, then retry. No server was stopped. server-owner.sqlite is the ownership lock; do not delete it while a server is running.`;
+  }
+
+  override get [CliError.userMessage]() {
+    return this.message;
   }
 }
 
@@ -64,6 +69,10 @@ export class OlderBootServiceError extends Schema.TaggedError<OlderBootServiceEr
   override get message(): string {
     return `An X Code background service set up for ${this.baseDir} may still run a release without the ownership lock. On that machine, try \`xcode-cli update\` and let it restart (or run \`xcode-cli service restart\` if the update is already installed). If the older launcher cannot update, run \`xcode-cli service uninstall\`, then reinstall with \`xcode-cli service install\` from a current CLI. You can also leave the service uninstalled. Pass \`--base-dir ${this.baseDir}\` to each command, and install a current xcode-cli first if it is missing or outdated. Then retry. No server was stopped.`;
   }
+
+  override get [CliError.userMessage]() {
+    return this.message;
+  }
 }
 
 export class BootServiceUpdatingError extends Schema.TaggedError<BootServiceUpdatingError>()(
@@ -74,6 +83,10 @@ export class BootServiceUpdatingError extends Schema.TaggedError<BootServiceUpda
 
   override get message(): string {
     return `The X Code background service for ${this.baseDir} is updating. Wait for the update to finish or roll back, then retry.`;
+  }
+
+  override get [CliError.userMessage]() {
+    return this.message;
   }
 }
 
