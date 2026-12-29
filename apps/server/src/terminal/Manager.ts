@@ -82,8 +82,6 @@ import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as SynchronizedRef from "effect/SynchronizedRef";
-
-import packageJson from "../../package.json" with { type: "json" };
 import * as ServerConfig from "../config.ts";
 import { writeTerminalBrowserCommand } from "./browserCommand.ts";
 import {
@@ -104,6 +102,8 @@ import { HOST_RESTARTED_NOTICE, RECONNECTING_MESSAGE } from "./HostPtyAdapter.ts
 import * as HostConnection from "../host/HostConnection.ts";
 import { terminalOutputStream } from "./OutputProtocol.ts";
 import * as PtyAdapter from "@xcode/shared/PtyAdapter";
+
+import packageJson from "../../package.json" with { type: "json" };
 
 export {
   TerminalCwdError,
@@ -1882,7 +1882,9 @@ function snapshotHistory(
 // concatenated string makes V8 flatten it.
 class HeldString {
   private readonly chunks: string[];
+  // oxlint-disable-next-line no-unused-private-class-members -- `append` reads it through the union it narrows
   private readonly isOsc: boolean;
+  // oxlint-disable-next-line no-unused-private-class-members -- `append` reads it through the union it narrows
   private lastCodeUnit: string;
   length: number;
 

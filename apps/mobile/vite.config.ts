@@ -79,7 +79,7 @@ const babel: {
   transformAsync: (
     code: string,
     options: Record<string, unknown>,
-  ) => Promise<{ code?: string | null; map?: object | null } | null>;
+  ) => Promise<{ code?: string | null; map?: { mappings: string } | null } | null>;
 } = require("@babel/core");
 const babelConfig = require("./babel.config.js")({ cache: () => {} });
 const testPlatform = process.env.XCODEAPP_MOBILE_TEST_PLATFORM === "android" ? "android" : "ios";
