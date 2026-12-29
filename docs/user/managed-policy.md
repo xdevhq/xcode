@@ -144,7 +144,7 @@ When `maxRuntimeMode` is set, users cannot modify harness launch settings (`bina
 - `browserCookieImport: false`: Disables importing cookies from other browsers.
 - `previewTunnel: false`: Disables remote `localhost` tunneling and port forwarding (streams tabs instead).
 - `worktreeLayoutCommands: false`: Disables `xcode.json` `worktreeLayout` `create`/`remove` commands.
-- `mcpGateway: false`: Keeps the MCP gateway off, so agents handle [MCP](tools.md) sign-in themselves and X Code's command servers start with every Claude session. Policies that lock the `mcpGatewayEnabled` setting to `false` mean the same.
+- `mcpGateway`: Retired. X Code still accepts it, and a lock on `mcpGatewayEnabled`, but the MCP servers in Settings → Resources don't follow either. To decide which servers agents get, lock [`mcpServers`](#settings).
 - `telemetry: false`: Disables product usage data and relay tracing for the server, desktop app, and server-opened browsers (does not control mobile).
 
 ### Harnesses

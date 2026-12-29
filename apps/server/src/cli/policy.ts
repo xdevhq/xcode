@@ -20,6 +20,12 @@ import { expandHomePath } from "../os-jank.ts";
 import { isProcessAlive, readPersistedServerRuntimeState } from "../serverRuntimeState.ts";
 import { projectLocationFlags, resolveCliAuthConfig } from "./config.ts";
 
+/** Options a policy may still name, so that it keeps loading, that no longer decide much. */
+const retiredOptions = ({ limits, settings }: ManagedPolicyDocument) => [
+  ...(limits?.mcpGateway === undefined ? [] : ["limits.mcpGateway"]),
+  ...(settings?.mcpGatewayEnabled === undefined ? [] : ["settings.mcpGatewayEnabled"]),
+];
+
 const describePolicy = (
   policy: ManagedPolicy.ManagedPolicy["Service"],
   loaded: Effect.Success<ReturnType<typeof ManagedPolicy.loadedPolicy>>,
@@ -41,6 +47,13 @@ const describePolicy = (
   ];
   if (document.limits !== undefined) {
     lines.push("", "Limits:", JSON.stringify(document.limits, null, 2));
+  }
+  const retired = retiredOptions(document);
+  if (retired.length > 0) {
+    lines.push(
+      "",
+      `Retired: ${retired.join(", ")}. The MCP servers in Settings → Resources don't follow it. Lock "mcpServers" to decide which servers agents get, then remove it.`,
+    );
   }
   return `${lines.join("\n")}\n`;
 };

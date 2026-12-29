@@ -133,8 +133,8 @@ const policies = (): ReadonlyArray<Policy> => [
   },
   {
     id: "McpGateway",
-    title: "Allow the MCP gateway",
-    help: "Disabled stops X Code from signing in to MCP servers and from starting its command servers on demand in Claude sessions. Agents sign in and start servers themselves.",
+    title: "Allow the MCP gateway (retired)",
+    help: "Retired: the MCP servers in Settings > Resources do not follow this. To decide which MCP servers agents get, lock the mcpServers setting instead.",
     toggle: "McpGateway",
   },
   {
