@@ -12,7 +12,6 @@ import * as SkillDeployment from "../skills/SkillDeploymentService.ts";
 import * as SkillCatalog from "../skills/SkillCatalogService.ts";
 import * as TextCatalog from "../managedTextResources/ManagedTextResourceCatalogService.ts";
 import * as ResourceAuthority from "../ResourceMutationAuthority.ts";
-import * as IssueSearch from "../sourceControl/IssueSearchService.ts";
 import * as McpCatalogClientService from "../mcp/McpCatalogClientService.ts";
 import * as McpToolsServersMove from "../mcp/McpToolsServersMove.ts";
 import * as AcpRegistryRuntimeCoordinator from "@xcode/harness-acp-registry/server/AcpRegistryRuntimeCoordinator";
@@ -27,6 +26,7 @@ import * as CommandOutputHub from "../orchestration-v2/CommandOutputHub.ts";
 import * as CodexInstallation from "../harness/CodexInstallation.ts";
 import * as DeviceService from "../device/DeviceService.ts";
 import * as EnvironmentTheme from "../environmentTheme.ts";
+import * as CheckoutActions from "../git/CheckoutActions.ts";
 import * as GitWorkflowService from "../git/GitWorkflowService.ts";
 import * as HostResources from "../resourceTelemetry/HostResources.ts";
 import * as McpAppRequests from "../mcpApps/McpAppRequests.ts";
@@ -103,7 +103,6 @@ export const layerControlledFixtureBoundaries = Layer.mergeAll(
   Layer.mock(SkillDeployment.SkillDeploymentService)({}),
   Layer.mock(TextCatalog.ManagedTextResourceCatalogService)({}),
   Layer.mock(ResourceAuthority.ResourceMutationAuthority)({}),
-  Layer.mock(IssueSearch.IssueSearchService)({}),
   Layer.mock(IssueService)({}),
   Layer.mock(IssueTrackerConnections)({}),
   Layer.mock(WorkspacePaths.WorkspacePaths)({}),
@@ -125,6 +124,7 @@ export const layerControlledFixtureBoundaries = Layer.mergeAll(
   Layer.mock(CodexInstallation.CodexInstallation)({ managedDirectory: "/unused" }),
   Layer.mock(DeviceService.DeviceService)({}),
   Layer.mock(EnvironmentTheme.EnvironmentThemeService)({}),
+  Layer.mock(CheckoutActions.CheckoutActions)({}),
   Layer.mock(GitWorkflowService.GitWorkflowService)({}),
   Layer.mock(HostResources.HostResources)({}),
   Layer.mock(McpAppRequests.McpAppRequests)({}),

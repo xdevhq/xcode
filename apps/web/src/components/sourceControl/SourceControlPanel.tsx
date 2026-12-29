@@ -1,10 +1,26 @@
 import { useMessages } from "gt-react";
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
-import { sourceControlRepositoryKey } from "@xcode/client-runtime/state/source-control-workspace";
 import {
-  isAtomCommandInterrupted,
-  squashAtomCommandFailure,
-} from "@xcode/client-runtime/state/runtime";
+  buildHistoryGraph,
+  COMMIT_BLOCKER_LABELS,
+  commitOutcomePresentation,
+  disconnectSourceControlHistoryEntry,
+  type HistoryGraphRow,
+  indexMutationPaths,
+  joinRepositoryPath,
+  repositoryDisplayName,
+  resolveSelectedRepositoryRoot,
+  shortBranchName,
+  SOURCE_CONTROL_VISIBLE_FILE_LIMIT,
+  type SourceControlChangesState,
+  sourceControlFailureMessage,
+  sourceControlHistoryAtom,
+  type SourceControlIndexGroup,
+  sourceControlRepositoryKey,
+  sourceControlSelectedRootAtom,
+  stagedCommitBlocker,
+  workspaceRelativeRepositoryPath,
+} from "@xcode/client-runtime/state/source-control-workspace";
 import type {
   EditorId,
   EnvironmentId,
@@ -22,7 +38,6 @@ import {
   RefreshCwIcon,
   PenLineIcon,
 } from "lucide-react";
-import { type AsyncResult, type Atom, type AtomRegistry } from "effect/reactivity";
 import { type ReactNode, useContext, useEffect, useState } from "react";
 
 import { useOpenInPreferredEditor } from "~/editorPreferences";
@@ -30,29 +45,10 @@ import { useRenderedAppearance } from "~/hooks/useTheme";
 import { getRenderablePatch, resolveDiffThemeName, resolveFileDiffPath } from "~/lib/diffRendering";
 import { PREFERRED_HIGHLIGHTER } from "~/lib/syntaxHighlighting";
 import { cn, randomUUID } from "~/lib/utils";
-import {
-  buildHistoryGraph,
-  COMMIT_BLOCKER_LABELS,
-  commitOutcomePresentation,
-  indexMutationPaths,
-  joinRepositoryPath,
-  repositoryDisplayName,
-  resolveSelectedRepositoryRoot,
-  shortBranchName,
-  SOURCE_CONTROL_HISTORY_PAGE_SIZE,
-  SOURCE_CONTROL_VISIBLE_FILE_LIMIT,
-  stagedCommitBlocker,
-  type HistoryGraphRow,
-  type SourceControlHistoryPageResult,
-  type SourceControlIndexGroup,
-  useSourceControlWorkspaceStore,
-  workspaceRelativeRepositoryPath,
-} from "~/sourceControlWorkspace";
 import { useEnvironmentPresentation } from "~/state/presentation";
 import { useEnvironmentQuery } from "~/state/query";
-import { useGitStackedAction } from "~/state/sourceControlActions";
 import { sourceControlWorkspaceEnvironment } from "~/state/sourceControlWorkspace";
-import { useAtomCommand } from "~/state/use-atom-command";
+import { vcsActionManager } from "~/state/vcs";
 import { formatRelativeTimeLabel } from "@xcode/client-runtime/relative-time";
 
 import { DiffWorkerPoolProvider } from "../DiffWorkerPoolProvider";
@@ -64,7 +60,6 @@ import { Textarea } from "../ui/textarea";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 
-const HISTORY_REQUEST_TIMEOUT_MS = 30_000;
 const GRAPH_LANE_WIDTH = 10;
 const GRAPH_ROW_HEIGHT = 28;
 const GRAPH_MAX_LANES = 8;
@@ -74,69 +69,6 @@ const GRAPH_LANE_COLORS = Array.from(
   (_, lane) => `oklch(from var(--primary) clamp(0.6, l, 0.78) max(c, 0.12) calc(h + ${lane * 45}))`,
 );
 const graphLaneColor = (lane: number) => GRAPH_LANE_COLORS[lane % GRAPH_MAX_LANES];
-
-function failureMessage(error: unknown, fallback: string): string {
-  return error instanceof Error && error.message.trim().length > 0 ? error.message : fallback;
-}
-
-/**
- * Settles one history page. A result that was already cached is refetched once, so a
- * page always reflects the repository after the request started.
- */
-function awaitFreshQuery<A, E>(
-  registry: AtomRegistry.AtomRegistry,
-  atom: Atom.Atom<AsyncResult.AsyncResult<A, E>>,
-): Promise<AsyncResult.AsyncResult<A, E> | null> {
-  return new Promise((resolve) => {
-    let settled = false;
-    let sawFetch = false;
-    let unsubscribe: (() => void) | null = null;
-    const finish = (value: AsyncResult.AsyncResult<A, E> | null) => {
-      if (settled) return;
-      settled = true;
-      globalThis.clearTimeout(timeout);
-      unsubscribe?.();
-      resolve(value);
-    };
-    const timeout = globalThis.setTimeout(() => finish(null), HISTORY_REQUEST_TIMEOUT_MS);
-    unsubscribe = registry.subscribe(
-      atom,
-      (result) => {
-        if (result.waiting || result._tag === "Initial") {
-          sawFetch = true;
-          return;
-        }
-        if (!sawFetch) {
-          sawFetch = true;
-          registry.refresh(atom);
-          return;
-        }
-        finish(result);
-      },
-      { immediate: true },
-    );
-    if (settled) unsubscribe();
-  });
-}
-
-async function fetchHistoryPage(
-  registry: AtomRegistry.AtomRegistry,
-  environmentId: EnvironmentId,
-  rootPath: string,
-  cursor: string | undefined,
-): Promise<SourceControlHistoryPageResult> {
-  const atom = sourceControlWorkspaceEnvironment.history({
-    environmentId,
-    input:
-      cursor === undefined
-        ? { cwd: rootPath, limit: SOURCE_CONTROL_HISTORY_PAGE_SIZE }
-        : { cwd: rootPath, cursor, limit: SOURCE_CONTROL_HISTORY_PAGE_SIZE },
-  });
-  const result = await awaitFreshQuery(registry, atom);
-  if (result === null) return { _tag: "Failed", message: "History took too long to load." };
-  if (result._tag === "Success") return { _tag: "Page", page: result.value };
-  return { _tag: "Failed", message: "Couldn't load history from this environment." };
-}
 
 export interface SourceControlPanelProps {
   readonly environmentId: EnvironmentId;
@@ -159,18 +91,10 @@ export default function SourceControlPanel(props: SourceControlPanelProps) {
       input: { cwd: workspaceRoot },
     }),
   );
-  const workspace = { environmentId, workspaceRoot };
-  const selected = useSourceControlWorkspaceStore(
-    (state) => state.selectedRootByWorkspace[JSON.stringify([environmentId, workspaceRoot])],
-  );
+  const registry = useContext(RegistryContext);
+  const selectedRootAtom = sourceControlSelectedRootAtom({ environmentId, workspaceRoot });
+  const selected = useAtomValue(selectedRootAtom);
   const rootPath = resolveSelectedRepositoryRoot(discovery.data, selected);
-  const historyGeneration = useSourceControlWorkspaceStore((state) =>
-    rootPath === null
-      ? 0
-      : (state.historyGenerationByRepository[
-          sourceControlRepositoryKey({ environmentId, rootPath })
-        ] ?? 0),
-  );
   const outermostRoot = resolveSelectedRepositoryRoot(discovery.data, undefined);
   const status = useEnvironmentQuery(
     rootPath === null
@@ -181,7 +105,6 @@ export default function SourceControlPanel(props: SourceControlPanelProps) {
         }),
   );
   const openInEditor = useOpenInPreferredEditor(environmentId, props.availableEditors);
-  const registry = useContext(RegistryContext);
   const branch = shortBranchName(status.data?.fingerprint.headRef ?? null);
   const repositories = discovery.data?.repositories ?? [];
 
@@ -195,7 +118,7 @@ export default function SourceControlPanel(props: SourceControlPanelProps) {
           value={rootPath ?? ""}
           onValueChange={(value) => {
             if (typeof value !== "string") return;
-            useSourceControlWorkspaceStore.getState().selectRoot(workspace, value);
+            registry.set(selectedRootAtom, value);
           }}
         >
           <SelectTrigger size="sm" className="min-w-0 max-w-56" aria-label="Repository">
@@ -246,13 +169,11 @@ export default function SourceControlPanel(props: SourceControlPanelProps) {
                 onClick={() => {
                   discovery.refresh();
                   if (rootPath !== null) {
-                    sourceControlWorkspaceEnvironment.refresh(
-                      { environmentId, rootPath },
-                      registry,
-                    );
-                    useSourceControlWorkspaceStore
-                      .getState()
-                      .refreshHistory({ environmentId, rootPath });
+                    const target = { environmentId, rootPath };
+                    sourceControlWorkspaceEnvironment.refresh(target, registry);
+                    if (view === "history") {
+                      void sourceControlWorkspaceEnvironment.loadHistory(registry, target, "reset");
+                    }
                   }
                 }}
               />
@@ -312,10 +233,10 @@ export default function SourceControlPanel(props: SourceControlPanelProps) {
   } else {
     body = (
       <HistoryView
-        // A new HEAD or an explicit refresh starts a new history chain from the first page.
+        // A new HEAD starts a new history chain from the first page.
         key={`${sourceControlRepositoryKey({ environmentId, rootPath })}:${
           status.data?.fingerprint.headRef ?? ""
-        }:${status.data?.fingerprint.headCommit ?? ""}:${historyGeneration}`}
+        }:${status.data?.fingerprint.headCommit ?? ""}`}
         environmentId={environmentId}
         rootPath={rootPath}
       />
@@ -362,24 +283,13 @@ function ChangesView(props: {
   const allowed = useAtomValue(
     sourceControlWorkspaceEnvironment.mutateIndex.permissionAtom(environmentId),
   );
-  const mutateIndex = useAtomCommand(sourceControlWorkspaceEnvironment.mutateIndex, {
-    reportFailure: false,
-  });
-  const commitStaged = useAtomCommand(sourceControlWorkspaceEnvironment.commitStaged, {
-    reportFailure: false,
-  });
-  const push = useGitStackedAction({ environmentId, cwd: rootPath });
-  const [message, setMessage] = useState("");
-  const generateMessage = useAtomCommand(
-    sourceControlWorkspaceEnvironment.generateStagedCommitMessage,
-    { reportFailure: false },
+  const messages = useMessages();
+  const registry = useContext(RegistryContext);
+  const target = { environmentId, rootPath };
+  const { changes } = sourceControlWorkspaceEnvironment;
+  const { message, busy, generating, failure, lastCommit, pushRetry } = useAtomValue(
+    changes.stateAtom(target),
   );
-  const [generating, setGenerating] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [lastCommit, setLastCommit] = useState<GitCommitStagedResult | null>(null);
-  const [pushRetry, setPushRetry] = useState<PushRetryState>({ state: "idle" });
-
   if (status === null) {
     return (
       <PanelMessage tone={props.statusError ? "error" : "muted"}>
@@ -393,22 +303,7 @@ function ChangesView(props: {
   const actionsLocked = busy || props.statusRefreshing || !allowed;
 
   const runIndexMutation = async (action: "stage" | "unstage", paths: ReadonlyArray<string>) => {
-    if (actionsLocked || paths.length === 0) return;
-    setBusy(true);
-    setError(null);
-    const result = await mutateIndex({
-      environmentId,
-      input: { cwd: status.fingerprint.rootPath, expected: status.fingerprint, action, paths },
-    });
-    setBusy(false);
-    if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-      setError(
-        failureMessage(
-          squashAtomCommandFailure(result),
-          action === "stage" ? "Couldn't stage those files." : "Couldn't unstage those files.",
-        ),
-      );
-    }
+    if (!actionsLocked) await changes.mutate(registry, target, status, action, paths);
   };
 
   const blocker = stagedCommitBlocker({
@@ -420,76 +315,7 @@ function ChangesView(props: {
   });
 
   const commit = async () => {
-    if (blocker !== null) return;
-    setBusy(true);
-    setError(null);
-    setLastCommit(null);
-    setPushRetry({ state: "idle" });
-    const result = await commitStaged({
-      environmentId,
-      input: {
-        cwd: status.fingerprint.rootPath,
-        expected: status.fingerprint,
-        message: message.trim(),
-      },
-    });
-    setBusy(false);
-    if (result._tag === "Success") {
-      setMessage("");
-      setLastCommit(result.value);
-      return;
-    }
-    if (!isAtomCommandInterrupted(result)) {
-      setError(failureMessage(squashAtomCommandFailure(result), "Couldn't commit staged changes."));
-    }
-  };
-
-  const generate = async () => {
-    if (busy || generating || status.staged.length === 0 || !allowed) return;
-    setGenerating(true);
-    setError(null);
-    const result = await generateMessage({
-      environmentId,
-      input: { cwd: status.fingerprint.rootPath },
-    });
-    setGenerating(false);
-    if (result._tag === "Success") {
-      setMessage(result.value.message);
-      return;
-    }
-    if (!isAtomCommandInterrupted(result)) {
-      setError(
-        failureMessage(squashAtomCommandFailure(result), "Couldn't generate a commit message."),
-      );
-    }
-  };
-
-  const retryPush = async () => {
-    if (lastCommit === null || !commitOutcomePresentation(lastCommit).canRetryPush) return;
-    setPushRetry({ state: "running" });
-    // Pushes the retained branch and commit, never whatever HEAD is checked out now.
-    const result = await push.run({
-      actionId: randomUUID(),
-      action: "push",
-      reviewedPush: { branchRef: lastCommit.branchRef, commitSha: lastCommit.commitSha },
-    });
-    if (result._tag === "Success") {
-      setLastCommit((current) =>
-        current === null || current.commitSha !== lastCommit.commitSha
-          ? current
-          : { ...current, push: "succeeded", recovery: null },
-      );
-      setPushRetry({ state: "idle" });
-      return;
-    }
-    if (isAtomCommandInterrupted(result)) {
-      setPushRetry({ state: "idle" });
-      return;
-    }
-    setPushRetry({
-      state: "failed",
-      message: failureMessage(squashAtomCommandFailure(result), "Push failed again."),
-    });
+    if (blocker === null) await changes.commit(registry, target, status);
   };
 
   const groupProps = {
@@ -525,9 +351,9 @@ function ChangesView(props: {
         ) : null}
       </div>
       <div className="flex shrink-0 flex-col gap-2 border-t border-border/60 p-2">
-        {error ? (
+        {failure ? (
           <p role="alert" className="text-xs text-destructive">
-            {error}
+            {sourceControlFailureMessage(failure, messages)}
           </p>
         ) : null}
         {lastCommit ? (
@@ -535,7 +361,14 @@ function ChangesView(props: {
             result={lastCommit}
             currentHeadRef={status.fingerprint.headRef}
             pushRetry={pushRetry}
-            onRetryPush={() => void retryPush()}
+            onRetryPush={() =>
+              void changes.retryPush(
+                registry,
+                target,
+                vcsActionManager.runStackedAction({ environmentId, cwd: rootPath }),
+                randomUUID(),
+              )
+            }
           />
         ) : null}
         <Textarea
@@ -544,7 +377,7 @@ function ChangesView(props: {
           placeholder="Commit message"
           value={message}
           disabled={!allowed}
-          onChange={(event) => setMessage(event.target.value)}
+          onChange={(event) => changes.setMessage(registry, target, event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
               event.preventDefault();
@@ -559,7 +392,7 @@ function ChangesView(props: {
                 <Button
                   size="xs"
                   disabled={!allowed || busy || generating || status.staged.length === 0}
-                  onClick={() => void generate()}
+                  onClick={() => void changes.generateMessage(registry, target, status)}
                 />
               }
             >
@@ -569,7 +402,9 @@ function ChangesView(props: {
             <TooltipPopup side="top">Write a commit message for the staged changes</TooltipPopup>
           </Tooltip>
           <span className="ml-auto min-w-0 truncate text-xs text-muted-foreground">
-            {blocker !== null && blocker !== "no-message" ? COMMIT_BLOCKER_LABELS[blocker] : null}
+            {blocker !== null && blocker !== "no-message"
+              ? messages(COMMIT_BLOCKER_LABELS[blocker])
+              : null}
           </span>
           <GitActionsControl
             gitCwd={rootPath}
@@ -600,16 +435,13 @@ function ChangesView(props: {
   );
 }
 
-type PushRetryState =
-  | { readonly state: "idle" | "running" }
-  | { readonly state: "failed"; readonly message: string };
-
 function CommitOutcome(props: {
   readonly result: GitCommitStagedResult;
   readonly currentHeadRef: string | null;
-  readonly pushRetry: PushRetryState;
+  readonly pushRetry: SourceControlChangesState["pushRetry"];
   readonly onRetryPush: () => void;
 }) {
+  const messages = useMessages();
   const sha = props.result.commitSha.slice(0, 7);
   const branch = shortBranchName(props.result.branchRef) ?? props.result.branchRef;
   const outcome = commitOutcomePresentation(props.result);
@@ -627,7 +459,10 @@ function CommitOutcome(props: {
           </span>
         ) : null}
         {props.pushRetry.state === "failed" ? (
-          <span className="text-destructive"> {props.pushRetry.message}</span>
+          <span className="text-destructive">
+            {" "}
+            {sourceControlFailureMessage(props.pushRetry.failure, messages)}
+          </span>
         ) : null}
       </span>
       {outcome.canRetryPush ? (
@@ -739,31 +574,21 @@ function HistoryView(props: { readonly environmentId: EnvironmentId; readonly ro
   const messages = useMessages();
   const { environmentId, rootPath } = props;
   const registry = useContext(RegistryContext);
-  const key = sourceControlRepositoryKey({ environmentId, rootPath });
-  const entry = useSourceControlWorkspaceStore((state) => state.historyByRepository[key] ?? null);
+  const entry = useAtomValue(sourceControlHistoryAtom({ environmentId, rootPath }));
   const phase = useEnvironmentPresentation(environmentId).presentation?.connection.phase;
   const disconnected = phase !== undefined && phase !== "connected";
   const [selectedSha, setSelectedSha] = useState<string | null>(null);
 
   const load = (mode: "reset" | "more") =>
-    useSourceControlWorkspaceStore
-      .getState()
-      .loadHistory({ environmentId, rootPath }, mode, (cursor) =>
-        fetchHistoryPage(registry, environmentId, rootPath, cursor),
-      );
+    sourceControlWorkspaceEnvironment.loadHistory(registry, { environmentId, rootPath }, mode);
 
   // Reconnecting starts a new chain even when HEAD did not move: refs, tags and remotes
   // the history includes may have changed while the connection was down.
-  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- loads or disconnects the history in the workspace store as the connection changes
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- loads or disconnects the shared history atom as the connection changes
   useEffect(() => {
-    const store = useSourceControlWorkspaceStore.getState();
-    if (disconnected) {
-      store.disconnectHistory({ environmentId, rootPath });
-      return;
-    }
-    void store.loadHistory({ environmentId, rootPath }, "reset", (cursor) =>
-      fetchHistoryPage(registry, environmentId, rootPath, cursor),
-    );
+    const repository = { environmentId, rootPath };
+    if (disconnected) disconnectSourceControlHistoryEntry(registry, repository);
+    else void sourceControlWorkspaceEnvironment.loadHistory(registry, repository, "reset");
   }, [environmentId, rootPath, registry, disconnected]);
 
   const history = entry?.history ?? null;
@@ -814,7 +639,7 @@ function HistoryView(props: { readonly environmentId: EnvironmentId; readonly ro
         </ul>
         <HistoryFooter
           history={history}
-          error={entry?.error ?? null}
+          error={entry?.failure ? sourceControlFailureMessage(entry.failure, messages) : null}
           onReload={() => void load("reset")}
           onLoadMore={() => void load("more")}
         />

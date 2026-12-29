@@ -474,8 +474,8 @@ export function useComposerMenuItems({
             id: item.id,
             type: "issue" as const,
             issue: item.issue,
-            label: `#${item.issue.number}`,
-            description: item.issue.title,
+            label: item.label,
+            description: item.description,
           }));
     }
     if (composerTrigger.kind === "skill") {

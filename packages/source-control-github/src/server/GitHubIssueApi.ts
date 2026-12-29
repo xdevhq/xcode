@@ -79,19 +79,6 @@ const Lookup = Schema.Struct({
   etag: Schema.optional(Etag),
 });
 const IssuesInput = Schema.Struct({ ...Paging, since: Timestamp });
-const SearchInput = Schema.Struct({
-  ...Common,
-  repository: Repository,
-  query: Schema.String.check(Schema.isMaxLength(120)),
-});
-const SearchIssue = Schema.Struct({
-  number: PositiveInt,
-  title: Schema.String.check(Schema.isMinLength(1)),
-  state: Schema.Literals(["open", "closed"]),
-  html_url: NonEmpty,
-  repository_url: NonEmpty,
-  pull_request: Schema.optional(Schema.Struct({ url: NonEmpty })),
-});
 const CommentsInput = Schema.Struct({
   ...Paging,
   issue: Schema.Struct({ nodeId: NonEmpty, number: PositiveInt }),
@@ -202,15 +189,6 @@ export class GitHubIssueApi extends Context.Service<
       input: typeof Lookup.Type,
     ) => Effect.Effect<
       GitHubIssueRead<GitHubIssueRepository & { readonly url: string; readonly updatedAt: string }>,
-      GitHubIssueApiError
-    >;
-    readonly searchIssues: (input: typeof SearchInput.Type) => Effect.Effect<
-      ReadonlyArray<{
-        readonly number: number;
-        readonly title: string;
-        readonly state: "open" | "closed";
-        readonly url: string;
-      }>,
       GitHubIssueApiError
     >;
     readonly readIssuesPage: (
@@ -378,7 +356,6 @@ export const make = Effect.gen(function* () {
     account: GitHubIssueAccount,
     endpoint: string,
     etag?: string,
-    quotaResource: "core" | "search" = "core",
   ) {
     const response = yield* api
       .rest({
@@ -388,7 +365,7 @@ export const make = Effect.gen(function* () {
         ...(etag === undefined ? {} : { ifNoneMatch: etag }),
         maxResponseBytes: MAX_OUTPUT_BYTES,
         allowReserve: false,
-        quotaResource,
+        quotaResource: "core",
       })
       .pipe(Effect.mapError(mapTransportError));
     const responseEtag = response.headers.etag ?? null;
@@ -484,61 +461,6 @@ export const make = Effect.gen(function* () {
         );
         if (read.status === "not-modified") return read;
         return { status: read.status, etag: read.etag, data: read.data };
-      }),
-    );
-  });
-  const searchIssues: GitHubIssueApi["Service"]["searchIssues"] = Effect.fn(
-    "GitHubIssueApi.searchIssues",
-  )(function* (input) {
-    const valid = yield* decodeInput(SearchInput, input);
-    return yield* withAccount(valid, () =>
-      Effect.gen(function* () {
-        const { repository } = yield* verifyRepository(valid.cwd, valid.account, valid.repository);
-        // Quote each term so user text cannot inject repo/org/type qualifiers into this scoped read.
-        const terms = valid.query
-          .trim()
-          .split(/\s+/u)
-          .filter(Boolean)
-          .map((term) => `"${term.replace(/["\\]/gu, " ")}"`)
-          .join(" ");
-        const query = `repo:${repository.nameWithOwner} is:issue${terms ? ` ${terms} in:title` : ""}`;
-        const response = yield* request(
-          valid.cwd,
-          valid.account,
-          `search/issues?q=${encodeURIComponent(query)}&sort=updated&order=desc&per_page=100`,
-          undefined,
-          "search",
-        );
-        const body = yield* decodeBody(
-          Schema.Struct({
-            incomplete_results: Schema.Boolean,
-            items: Schema.Array(SearchIssue).check(Schema.isMaxLength(100)),
-          }),
-          response.body,
-          repository.host,
-        );
-        const entries = [];
-        for (const row of body.items) {
-          if (
-            row.pull_request !== undefined ||
-            !validApiUrl(
-              row.repository_url,
-              repository.host,
-              `repos/${repository.nameWithOwner}`,
-            ) ||
-            row.html_url !==
-              `https://${repository.host}/${repository.nameWithOwner}/issues/${row.number}`
-          )
-            return yield* failure("invalid-response", repository.host);
-          entries.push({
-            number: row.number,
-            title: boundedText(row.title, 2048).text,
-            state: row.state,
-            url: row.html_url,
-          });
-        }
-        yield* verifyRepository(valid.cwd, valid.account, repository);
-        return entries;
       }),
     );
   });
@@ -715,7 +637,6 @@ export const make = Effect.gen(function* () {
   return GitHubIssueApi.of({
     getAccount,
     lookupRepository,
-    searchIssues,
     readIssuesPage,
     readCommentsPage,
   });

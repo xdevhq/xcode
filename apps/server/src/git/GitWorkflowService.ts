@@ -41,6 +41,16 @@ export interface GitWorkflowCheckoutOptions {
   readonly beforeCheckout?: Effect.Effect<void, GitCommandError>;
 }
 
+/** What a checkout has at HEAD; `none` is a repository with no commit, or no repository. */
+export type GitCheckoutHead =
+  | { readonly _tag: "none" }
+  | { readonly _tag: "detached" }
+  | { readonly _tag: "branch"; readonly name: string };
+
+// Anchored to the fatal line: other diagnostics, such as a dubious-ownership refusal, quote the path.
+const NON_REPOSITORY_FATAL =
+  /^fatal: (?:not a git repository|gitfile does not point to a valid repository)/im;
+
 type GitIndexOperationsService = Effect.Success<typeof GitIndexOperations.make>;
 
 export class GitWorkflowService extends Context.Service<
@@ -103,6 +113,15 @@ export class GitWorkflowService extends Context.Service<
       input: GitRunStackedActionInput,
       options?: GitManager.GitRunStackedActionOptions,
     ) => Effect.Effect<GitRunStackedActionResult, GitManagerServiceError>;
+    /** Runs `effect` with the checkout's branch held still, as other pushes from it are. */
+    readonly withActionLease: <A, E, R>(
+      cwd: string,
+      effect: Effect.Effect<A, E, R>,
+    ) => Effect.Effect<A, E, R>;
+    readonly worktreeOfBranch: GitManager.GitManager["Service"]["worktreeOfBranch"];
+    /** Holds `cwd`'s branch still, so name the head's own worktree rather than its repository. */
+    readonly createPullRequest: GitManager.GitManager["Service"]["createPullRequest"];
+    readonly pullRequestRead: GitManager.GitManager["Service"]["pullRequestRead"];
     readonly resolvePullRequest: (
       input: GitPullRequestRefInput,
     ) => Effect.Effect<GitResolvePullRequestResult, GitManagerServiceError>;
@@ -110,6 +129,9 @@ export class GitWorkflowService extends Context.Service<
       input: GitPreparePullRequestThreadInput,
       options?: GitWorkflowCheckoutOptions,
     ) => Effect.Effect<GitPreparePullRequestThreadResult, GitManagerServiceError>;
+    readonly resolveCommit: GitVcsDriver.GitVcsDriver["Service"]["resolveCommit"];
+    readonly findWorktreePath: GitVcsDriver.GitVcsDriver["Service"]["findWorktreePath"];
+    readonly checkoutHead: (cwd: string) => Effect.Effect<GitCheckoutHead, GitCommandError>;
     readonly listRefs: (
       input: VcsListRefsInput,
     ) => Effect.Effect<VcsListRefsResult, GitCommandError>;
@@ -239,6 +261,9 @@ type GitWorkflowManager = Pick<
   | "resolvePullRequest"
   | "preparePullRequestThread"
   | "runStackedAction"
+  | "createPullRequest"
+  | "worktreeOfBranch"
+  | "pullRequestRead"
   | "generateStagedCommitMessage"
   | "createWorktree"
   | "prepareWorktreeCheckout"
@@ -416,6 +441,45 @@ const makeWithGitManager = Effect.fn("GitWorkflowService.makeWithGitManager")(fu
       Effect.void
     );
     return result;
+  });
+
+  const withActionLease: GitWorkflowService["Service"]["withActionLease"] = (cwd, effect) =>
+    registry.detect({ cwd }).pipe(
+      Effect.map((handle) => handle?.repository.rootPath ?? cwd),
+      Effect.orElseSucceed(() => cwd),
+      Effect.flatMap(checkoutRoot),
+      Effect.flatMap((root) => withGitActionLease(root, () => effect)),
+    );
+
+  const checkoutHead = Effect.fn("GitWorkflowService.checkoutHead")(function* (
+    cwd: string,
+  ): Effect.fn.Return<GitCheckoutHead, GitCommandError> {
+    const operation = "GitWorkflowService.checkoutHead";
+    const failed = (command: string) =>
+      new GitCommandError({ operation, command, cwd, detail: "Could not read HEAD." });
+    const commit = yield* git.execute({
+      operation,
+      cwd,
+      // Not peeled: a branch whose tip object is missing still resolves, so only an unborn HEAD exits 1.
+      args: ["rev-parse", "--verify", "--quiet", "HEAD"],
+      // NON_REPOSITORY_FATAL reads English.
+      env: { LANGUAGE: "C" },
+      allowNonZeroExit: true,
+      timeoutMs: 5_000,
+    });
+    if (commit.exitCode === 1 || NON_REPOSITORY_FATAL.test(commit.stderr)) return { _tag: "none" };
+    if (commit.exitCode !== 0) return yield* failed("git rev-parse");
+    // symbolic-ref skips the index, so a held index lock cannot fail this read.
+    const head = yield* git.execute({
+      operation,
+      cwd,
+      args: ["symbolic-ref", "--quiet", "--short", "HEAD"],
+      allowNonZeroExit: true,
+      timeoutMs: 5_000,
+    });
+    if (head.exitCode === 1) return { _tag: "detached" };
+    const name = head.exitCode === 0 ? trimAsciiWhitespace(head.stdout) : "";
+    return name.length === 0 ? yield* failed("git symbolic-ref") : { _tag: "branch", name };
   });
 
   return GitWorkflowService.of({
@@ -633,6 +697,12 @@ const makeWithGitManager = Effect.fn("GitWorkflowService.makeWithGitManager")(fu
         ),
       );
     }),
+    withActionLease,
+    worktreeOfBranch: gitManager.worktreeOfBranch,
+    createPullRequest: Effect.fn("GitWorkflowService.createPullRequest")((input) =>
+      withActionLease(input.cwd, gitManager.createPullRequest(input)),
+    ),
+    pullRequestRead: gitManager.pullRequestRead,
     resolvePullRequest: routeGitManager(
       "GitWorkflowService.resolvePullRequest",
       gitManager.resolvePullRequest,
@@ -653,6 +723,9 @@ const makeWithGitManager = Effect.fn("GitWorkflowService.makeWithGitManager")(fu
         );
       },
     ),
+    resolveCommit: git.resolveCommit,
+    findWorktreePath: git.findWorktreePath,
+    checkoutHead,
     listRefs: Effect.fn("GitWorkflowService.listRefs")(function (input) {
       return detectGitRepositoryForCommand("GitWorkflowService.listRefs", input.cwd).pipe(
         Effect.flatMap((isGitRepository) =>
@@ -825,6 +898,9 @@ export const layerGitOnly = Layer.effect(
       resolvePullRequest: () => unsupported("resolvePullRequest"),
       preparePullRequestThread: () => unsupported("preparePullRequestThread"),
       runStackedAction: () => unsupported("runStackedAction"),
+      createPullRequest: () => unsupported("createPullRequest"),
+      worktreeOfBranch: () => unsupported("worktreeOfBranch"),
+      pullRequestRead: () => unsupported("pullRequestRead"),
       generateStagedCommitMessage: () => unsupported("generateStagedCommitMessage"),
       createWorktree: (input, options) => git.createWorktree(input, options),
       prepareWorktreeCheckout: git.prepareWorktreeCheckout,

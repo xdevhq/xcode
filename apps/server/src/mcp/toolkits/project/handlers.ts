@@ -11,7 +11,6 @@ import {
   type Project as ProjectRecord,
   type ServerHarness,
   XCODEAPP_PROJECT_FILE_NAME,
-  trimAsciiWhitespace,
 } from "@xcode/contracts";
 import type { Tool } from "effect/ai";
 import * as Effect from "effect/Effect";
@@ -32,7 +31,7 @@ import * as ProjectCloneTracker from "../../../project/ProjectCloneTracker.ts";
 import { mutateProjectWithClone } from "../../../project/ProjectMutation.ts";
 import * as ManagedProjectFolders from "../../../project/ManagedProjectFolders.ts";
 import * as Repositories from "../../../sourceControl/SourceControlRepositoryService.ts";
-import * as GitVcsDriver from "../../../vcs/GitVcsDriver.ts";
+import * as GitWorkflowService from "../../../git/GitWorkflowService.ts";
 import * as ServerSettings from "../../../serverSettings.ts";
 import * as HarnessRegistry from "../../../harness/HarnessRegistry.ts";
 import * as DateTime from "effect/DateTime";
@@ -127,7 +126,7 @@ const projectWorktreePath = Effect.fn("mcp.assertProjectWorktree")(function* (
   workspaceRoot: string,
   worktreePath: string,
 ) {
-  const git = yield* GitVcsDriver.GitVcsDriver;
+  const git = yield* GitWorkflowService.GitWorkflowService;
   const registered = yield* git
     .findWorktreePath(workspaceRoot, worktreePath)
     .pipe(Effect.orElseSucceed(() => null));
@@ -154,54 +153,27 @@ const projectFileThreadEnvMode = Effect.fn("mcp.projectFileThreadEnvMode")(funct
   ).value;
 });
 
-// Anchored to the fatal line: other diagnostics, such as a dubious-ownership refusal, quote the path.
-const NON_REPOSITORY_FATAL =
-  /^fatal: (?:not a git repository|gitfile does not point to a valid repository)/im;
-
 /** Branches from the checkout's current branch, as the composer does; a checkout with no commit or a detached HEAD stays shared. */
 const defaultWorktreeStrategy = Effect.fn("mcp.defaultWorktreeStrategy")(function* (
   workspaceRoot: string,
 ): Effect.fn.Return<
   OrchestrationV2ThreadLaunchWorkspaceStrategy | undefined,
   OrchestratorMcpFailure,
-  GitVcsDriver.GitVcsDriver
+  GitWorkflowService.GitWorkflowService
 > {
-  const git = yield* GitVcsDriver.GitVcsDriver;
-  const unreadable = new OrchestratorMcpFailure({
-    code: "orchestration_error",
-    message:
-      "Could not read the project's current branch for the new worktree. No thread was created. Retry, or pass workspaceStrategy.",
-  });
-  const commit = yield* git
-    .execute({
-      operation: "mcp.defaultWorktreeStrategy",
-      cwd: workspaceRoot,
-      // Not peeled: a branch whose tip object is missing still resolves, so only an unborn HEAD exits 1.
-      args: ["rev-parse", "--verify", "--quiet", "HEAD"],
-      // NON_REPOSITORY_FATAL reads English.
-      env: { LANGUAGE: "C" },
-      allowNonZeroExit: true,
-      timeoutMs: 5_000,
-    })
-    .pipe(Effect.orElseSucceed(() => null));
-  // Only Git saying "no commit yet" (exit 1) or "not a repository" keeps the launch shared.
-  if (commit?.exitCode === 1 || (commit !== null && NON_REPOSITORY_FATAL.test(commit.stderr)))
-    return undefined;
-  if (commit?.exitCode !== 0) return yield* unreadable;
-  // symbolic-ref skips the index, so a held index lock cannot drop the launch into the shared checkout.
-  const head = yield* git
-    .execute({
-      operation: "mcp.defaultWorktreeStrategy",
-      cwd: workspaceRoot,
-      args: ["symbolic-ref", "--quiet", "--short", "HEAD"],
-      allowNonZeroExit: true,
-      timeoutMs: 5_000,
-    })
-    .pipe(Effect.orElseSucceed(() => null));
-  if (head?.exitCode === 1) return undefined;
-  const branch = head?.exitCode === 0 ? trimAsciiWhitespace(head.stdout) : "";
-  if (branch.length === 0) return yield* unreadable;
-  return { type: "worktree" as const, baseRef: branch };
+  const git = yield* GitWorkflowService.GitWorkflowService;
+  const head = yield* git.checkoutHead(workspaceRoot).pipe(
+    Effect.tapError((cause) => Effect.logWarning("Could not read a project's HEAD.", cause)),
+    Effect.mapError(
+      () =>
+        new OrchestratorMcpFailure({
+          code: "orchestration_error",
+          message:
+            "Could not read the project's current branch for the new worktree. No thread was created. Retry, or pass workspaceStrategy.",
+        }),
+    ),
+  );
+  return head._tag === "branch" ? { type: "worktree" as const, baseRef: head.name } : undefined;
 });
 
 const access = Effect.gen(function* () {
@@ -407,7 +379,7 @@ const launchesThread = McpToolAccess.startsThreads(
             baseRef: GitRefName.make("HEAD"),
           };
         } else if (project !== undefined) {
-          const git = yield* GitVcsDriver.GitVcsDriver;
+          const git = yield* GitWorkflowService.GitWorkflowService;
           const remoteDefault = yield* git.resolvePrimaryRemoteName(project.workspaceRoot).pipe(
             Effect.flatMap((remoteName) =>
               git

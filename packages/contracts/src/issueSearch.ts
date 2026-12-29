@@ -10,6 +10,8 @@ export type IssueSearchInput = typeof IssueSearchInput.Type;
 
 export const IssueSearchEntry = Schema.Struct({
   number: PositiveInt,
+  /** The key as its tracker writes it, such as `ENG-123`. Absent from older servers. */
+  displayKey: Schema.optional(TrimmedNonEmptyString),
   title: TrimmedNonEmptyString.check(Schema.isMaxLength(2_048)),
   url: TrimmedNonEmptyString.check(Schema.isMaxLength(2_048)),
   state: Schema.Literals(["open", "closed"]),

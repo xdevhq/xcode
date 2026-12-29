@@ -66,7 +66,6 @@ export function testLayer(
         },
       }),
     ),
-    searchIssues: Effect.fn("GitHubIssueApi.GitHubIssueApi.searchIssues")(() => Effect.succeed([])),
     readIssuesPage: Effect.fn("GitHubIssueApi.GitHubIssueApi.readIssuesPage")(() =>
       Effect.succeed({
         status: "changed" as const,

@@ -11,6 +11,9 @@ commit message and choose **Commit staged**. Only staged files go into that comm
 after commit** to push it too. If the push fails, the commit is kept and you can retry it with the
 branch's **Push** action.
 
+On mobile, open the thread's Git menu and choose **Stage & history**. It has the same **Changes** and
+**History** as the panel, and switches repository from the folder button.
+
 ## Connect an account
 
 Install Git and authenticate on the machine running your X Code server (for remote environments, do this on the remote machine), then click **Rescan** in **Settings → Source control & issues**.

@@ -299,6 +299,11 @@ export class GitManager extends Context.Service<
     readonly generateStagedCommitMessage: (
       input: GitGenerateStagedCommitMessageInput,
     ) => Effect.Effect<GitGenerateStagedCommitMessageResult, GitManagerServiceError>;
+    /** The worktree of `cwd`'s repository that has `branch` checked out. */
+    readonly worktreeOfBranch: (
+      cwd: string,
+      branch: string,
+    ) => Effect.Effect<string, GitManagerServiceError>;
     /** Pushes the checkout's branch when needed, then opens its PR or returns the one already open. */
     readonly createPullRequest: (input: {
       readonly cwd: string;
@@ -5383,6 +5388,7 @@ export const make = Effect.gen(function* () {
     preparePullRequestThread,
     runStackedAction,
     generateStagedCommitMessage,
+    worktreeOfBranch,
     createPullRequest,
     subscribePullRequestStateChanges: PubSub.subscribe(pullRequestStateChanges).pipe(
       Effect.map((subscription) => Stream.fromSubscription(subscription)),

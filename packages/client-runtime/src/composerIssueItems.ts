@@ -11,7 +11,8 @@ export function composerIssueItems(result: IssueSearchResult) {
   return result.entries.slice(0, 100).map((issue) => ({
     id: `issue:${issue.url}`,
     type: "issue" as const,
-    label: `#${issue.number} ${issue.title}`,
+    label: issue.displayKey ?? `#${issue.number}`,
+    description: issue.title,
     issue,
   }));
 }

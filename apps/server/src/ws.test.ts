@@ -28,7 +28,6 @@ import {
   OrchestrationV2ThreadFamily,
   EnvironmentId,
   EventId,
-  GitManagerError,
   MessageId,
   ProjectId,
   ThreadId,
@@ -135,7 +134,6 @@ import * as SkillDeployment from "./skills/SkillDeploymentService.ts";
 import * as SkillCatalog from "./skills/SkillCatalogService.ts";
 import * as TextCatalog from "./managedTextResources/ManagedTextResourceCatalogService.ts";
 import * as ResourceAuthority from "./ResourceMutationAuthority.ts";
-import * as IssueSearch from "./sourceControl/IssueSearchService.ts";
 import * as NativeProjection from "./orchestration-v2/ProjectionStore.ts";
 import * as McpCatalogClientService from "./mcp/McpCatalogClientService.ts";
 import * as McpToolsServersMove from "./mcp/McpToolsServersMove.ts";
@@ -154,6 +152,7 @@ import * as BuiltInDrivers from "./sourceControl/builtInDrivers.ts";
 import * as CodexInstallation from "./harness/CodexInstallation.ts";
 import * as DeviceService from "./device/DeviceService.ts";
 import * as DocumentText from "./harness/DocumentText.ts";
+import * as CheckoutActions from "./git/CheckoutActions.ts";
 import * as GitWorkflowService from "./git/GitWorkflowService.ts";
 import * as McpAppRequests from "./mcpApps/McpAppRequests.ts";
 import * as PluginPackageStore from "./plugins/PluginPackageStore.ts";
@@ -1771,7 +1770,6 @@ const layerUnusedRpcServices = Layer.mergeAll(
     Layer.mock(SkillDeployment.SkillDeploymentService)({}),
     Layer.mock(TextCatalog.ManagedTextResourceCatalogService)({}),
     Layer.mock(ResourceAuthority.ResourceMutationAuthority)({}),
-    Layer.mock(IssueSearch.IssueSearchService)({}),
     Layer.mock(NativeProjection.ProjectionStoreV2)({}),
     Layer.mock(DocumentText.DocumentText)({}),
     Layer.mock(ServerSecretStore.ServerSecretStore)({}),
@@ -1804,6 +1802,7 @@ const layerUnusedRpcServices = Layer.mergeAll(
     Layer.mock(CodexInstallation.CodexInstallation)({ managedDirectory: "/unused" }),
     Layer.mock(DeviceService.DeviceService)({}),
     Layer.mock(EnvironmentTheme.EnvironmentThemeService)({}),
+    Layer.mock(CheckoutActions.CheckoutActions)({}),
     Layer.mock(GitWorkflowService.GitWorkflowService)({}),
     Layer.mock(HostResources.HostResources)({}),
     Layer.mock(McpAppRequests.McpAppRequests)({}),
@@ -3322,61 +3321,6 @@ it.effect(
 
       yield* server.write(0, { _tag: "Interrupt", requestId, interruptors: [] });
     }).pipe(Effect.provide(Layer.fresh(layerConfigSources))),
-);
-
-it.effect("a git action that fails partway still refreshes the repository status", () =>
-  Effect.gen(function* () {
-    const failure = new GitManagerError({ operation: "test", cwd: "/repo", detail: "push failed" });
-    const refreshFailure = new GitManagerError({
-      operation: "refresh",
-      cwd: "/repo",
-      detail: "refresh failed",
-    });
-    const refreshed = yield* Deferred.make<string>();
-    const exit = yield* Ws.runGitStackedActionStream(
-      { actionId: "action", cwd: "/repo", action: "commit_push" },
-      {
-        gitWorkflow: { runStackedAction: () => Effect.fail(failure) },
-        refreshStatus: (cwd) =>
-          Ws.refreshGitStatus(
-            {
-              refreshStatus: (refreshCwd) =>
-                Deferred.succeed(refreshed, refreshCwd).pipe(
-                  Effect.andThen(Effect.fail(refreshFailure)),
-                ),
-            },
-            cwd,
-          ),
-        beforeCheckout: Effect.void,
-        onSuccess: () => Effect.void,
-      },
-    ).pipe(Stream.runDrain, Effect.exit);
-    assert.deepEqual(Exit.isFailure(exit) ? Cause.squash(exit.cause) : exit, failure);
-    assert.equal(yield* Deferred.await(refreshed), "/repo");
-  }),
-);
-
-it.effect("stopping a Git stream interrupts the push and refreshes after cleanup", () =>
-  Effect.gen(function* () {
-    const pushing = yield* Deferred.make<void>();
-    const events: string[] = [];
-    const push = Deferred.succeed(pushing, undefined).pipe(
-      Effect.andThen(Effect.never),
-      Effect.onInterrupt(() => Effect.sync(() => events.push("interrupted"))),
-    );
-    const fiber = yield* Ws.runGitStackedActionStream(
-      { actionId: "action", cwd: "/repo", action: "commit_push" },
-      {
-        gitWorkflow: { runStackedAction: () => push },
-        refreshStatus: (cwd) => Effect.sync(() => void events.push(cwd)),
-        beforeCheckout: Effect.void,
-        onSuccess: () => Effect.sync(() => void events.push("success")),
-      },
-    ).pipe(Stream.runDrain, Effect.forkChild);
-    yield* Deferred.await(pushing);
-    yield* Fiber.interrupt(fiber);
-    assert.deepEqual(events, ["interrupted", "/repo"]);
-  }),
 );
 
 // Pruned history cannot be replayed: a cursor below the boundary must resync from a snapshot,

@@ -34,7 +34,9 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
+import * as CheckoutActions from "../../../git/CheckoutActions.ts";
 import * as GitManager from "../../../git/GitManager.ts";
+import * as GitWorkflowService from "../../../git/GitWorkflowService.ts";
 import * as Orchestrator from "../../../orchestration-v2/Orchestrator.ts";
 import * as PullRequestSyncReactor from "../../../orchestration-v2/PullRequestSyncReactor.ts";
 import * as ProjectService from "../../../project/ProjectService.ts";
@@ -503,7 +505,8 @@ const make = Effect.gen(function* () {
   const watches = yield* PullRequestWatchService.PullRequestWatchService;
   const pullRequests = yield* PullRequestService.PullRequestService;
   const pullRequestSync = yield* PullRequestSyncReactor.PullRequestSyncReactor;
-  const git = yield* GitManager.GitManager;
+  const gitWorkflow = yield* GitWorkflowService.GitWorkflowService;
+  const checkoutActions = yield* CheckoutActions.CheckoutActions;
   const workspaceFolders = yield* WorkspaceFolders.WorkspaceFolders;
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -979,7 +982,7 @@ const make = Effect.gen(function* () {
   ) {
     const wants = (section: PullRequestReadSection) => sections.includes(section);
     const diffCursor = cursor !== undefined && "diff" in cursor ? cursor.diff : undefined;
-    const { detail, activity, diff } = yield* git
+    const { detail, activity, diff } = yield* gitWorkflow
       .pullRequestRead({
         cwd,
         reference: ref,
@@ -1526,7 +1529,7 @@ const make = Effect.gen(function* () {
             GitManager.GitManager["Service"]["createPullRequest"]
           >[0]["pushHooks"],
         ) =>
-          git
+          checkoutActions
             .createPullRequest({
               cwd,
               headBranch: input.head,

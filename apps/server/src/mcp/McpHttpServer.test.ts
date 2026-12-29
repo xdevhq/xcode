@@ -48,6 +48,7 @@ import * as DeviceService from "../device/DeviceService.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import { FEEDBACK_CLI_CLIENT_LABEL } from "../feedback/FeedbackReport.ts";
 import * as Feedback from "../feedback/FeedbackService.ts";
+import * as CheckoutActions from "../git/CheckoutActions.ts";
 import * as GitManager from "../git/GitManager.ts";
 import * as ServerHttp from "../http.ts";
 import * as EventSink from "../orchestration-v2/EventSink.ts";
@@ -161,6 +162,7 @@ const makeLayerPullRequestsSupport = (
       Layer.provide(layerPullRequestsOverride),
     ),
     layerGitManager,
+    Layer.mock(CheckoutActions.CheckoutActions)({}),
     PullRequestSyncReactor.layer.pipe(
       Layer.provide(layerGitManager),
       Layer.provide(layerPullRequestsOverride),

@@ -35,12 +35,13 @@ import * as Stream from "effect/Stream";
 import { McpSchema, type Tool } from "effect/ai";
 import * as McpToolkitSupport from "../../../../testkit/McpToolkitSupport.ts";
 import {
-  gitManagerTestLayer,
   pullRequestServiceTestLayer,
+  checkoutActionsTestLayer,
   type PullRequestTestThread,
   v2PullRequestThread,
 } from "../../../../testkit/PullRequestFixtures.ts";
 import * as GitManager from "../../../git/GitManager.ts";
+import * as GitWorkflowService from "../../../git/GitWorkflowService.ts";
 import * as Orchestrator from "../../../orchestration-v2/Orchestrator.ts";
 import * as PullRequestSyncReactor from "../../../orchestration-v2/PullRequestSyncReactor.ts";
 import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
@@ -162,7 +163,7 @@ interface HarnessOptions {
   readonly reject?: (command: OrchestrationCommand) => string | null;
   readonly projects?: ReadonlyArray<OrchestrationProjectShell>;
   readonly pullRequests?: Partial<PullRequestService.PullRequestService["Service"]>;
-  readonly git?: Partial<GitManager.GitManager["Service"]>;
+  readonly git?: Partial<Pick<GitManager.GitManager["Service"], "createPullRequest">>;
   readonly managedPolicy?: Parameters<typeof ServerSettings.layerTest>[1];
 }
 
@@ -188,6 +189,7 @@ const makeHarness = Effect.fn("makePullRequestsToolkitHarness")(function* (
   options: HarnessOptions = {},
 ) {
   const realProjects = yield* ProjectService.ProjectService;
+  const realGitWorkflow = yield* GitWorkflowService.GitWorkflowService;
   const realOrchestrator = yield* Orchestrator.OrchestratorV2;
   const realThreads = yield* ThreadManagement.ThreadManagementService;
   const realWorkspaceFolders = yield* WorkspaceFolders.WorkspaceFolders;
@@ -262,37 +264,39 @@ const makeHarness = Effect.fn("makePullRequestsToolkitHarness")(function* (
       addressedProject: () => Effect.succeed(project),
       ...options.pullRequests,
     }),
-    gitManagerTestLayer({
-      pullRequestDetail: ({ reference }) =>
-        options.pullRequests?.detail?.({ ...reference, allowStale: false }) ??
-        Effect.die("pullRequests.detail is not mocked"),
-      pullRequestRead: ({ reference, diff }) =>
-        Effect.gen(function* () {
-          const detail = yield* (
-            options.pullRequests?.detail?.({
-              ...reference,
-              allowStale: false,
-            }) ?? Effect.die("pullRequests.detail is not mocked")
-          );
-          const activity = yield* (
-            options.pullRequests?.activity?.(reference, "conversation") ??
-            Effect.die("pullRequests.activity is not mocked")
-          );
-          const diffResult =
-            diff === undefined
-              ? Option.none()
-              : Option.some(
-                  yield* (
-                    options.pullRequests?.diff?.({
-                      ...reference,
-                      ...(diff.cursor === undefined ? {} : { cursor: diff.cursor }),
-                    }) ?? Effect.die("pullRequests.diff is not mocked")
-                  ),
-                );
-          return { detail, activity, diff: diffResult };
-        }),
-      ...options.git,
-    }),
+    Layer.succeed(
+      GitWorkflowService.GitWorkflowService,
+      GitWorkflowService.GitWorkflowService.of({
+        ...realGitWorkflow,
+        pullRequestRead: ({ reference, diff }) =>
+          Effect.gen(function* () {
+            const detail = yield* (
+              options.pullRequests?.detail?.({
+                ...reference,
+                allowStale: false,
+              }) ?? Effect.die("pullRequests.detail is not mocked")
+            );
+            const activity = yield* (
+              options.pullRequests?.activity?.(reference, "conversation") ??
+              Effect.die("pullRequests.activity is not mocked")
+            );
+            const diffResult =
+              diff === undefined
+                ? Option.none()
+                : Option.some(
+                    yield* (
+                      options.pullRequests?.diff?.({
+                        ...reference,
+                        ...(diff.cursor === undefined ? {} : { cursor: diff.cursor }),
+                      }) ?? Effect.die("pullRequests.diff is not mocked")
+                    ),
+                  );
+            return { detail, activity, diff: diffResult };
+          }),
+        ...options.git,
+      }),
+    ),
+    checkoutActionsTestLayer(options.git),
     Layer.succeed(
       WorkspaceFolders.WorkspaceFolders,
       WorkspaceFolders.WorkspaceFolders.of({

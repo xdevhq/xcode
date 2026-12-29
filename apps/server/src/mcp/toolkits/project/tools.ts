@@ -46,7 +46,7 @@ import * as ProjectCloneTracker from "../../../project/ProjectCloneTracker.ts";
 import * as ManagedProjectFolders from "../../../project/ManagedProjectFolders.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as SourceControlRepositoryService from "../../../sourceControl/SourceControlRepositoryService.ts";
-import * as GitVcsDriver from "../../../vcs/GitVcsDriver.ts";
+import * as GitWorkflowService from "../../../git/GitWorkflowService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as Struct from "effect/Struct";
 import * as LaunchNotices from "../../LaunchNotices.ts";
@@ -252,7 +252,7 @@ const ThreadLaunchTool = Tool.make("xcode_thread_launch", {
     RunAdmission.RunAdmission,
     LaunchNotices.LaunchNotices,
     ManagedProjectFolders.ManagedProjectFolders,
-    GitVcsDriver.GitVcsDriver,
+    GitWorkflowService.GitWorkflowService,
     FileSystem.FileSystem,
     ServerConfig.ServerConfig,
     ServerSettings.ServerSettingsService,
@@ -276,7 +276,7 @@ const ThreadImportTool = Tool.make("xcode_thread_import", {
     HarnessRegistry.HarnessRegistry,
     HandoffImport.HandoffImport,
     ManagedProjectFolders.ManagedProjectFolders,
-    GitVcsDriver.GitVcsDriver,
+    GitWorkflowService.GitWorkflowService,
     FileSystem.FileSystem,
   ],
 })
