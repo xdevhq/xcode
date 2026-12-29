@@ -142,8 +142,13 @@ const SETTINGS_SEARCH_TERMS = {
     msg("Word timing"),
     msg("Speech API key"),
   ],
+  SettingsResources: [
+    msg("Your agents' own servers"),
+    "mcp",
+    msg({ context: "settings search keyword" })`MCP servers`,
+    msg({ context: "settings search keyword" })`sign in`,
+  ],
   SettingsTools: [
-    msg("Found in your agents"),
     "mcp",
     msg({ context: "settings search keyword" })`MCP servers`,
     msg({ context: "settings search keyword" })`sign in`,

@@ -131,6 +131,7 @@ import { BackgroundActivitySettingsRow } from "./BackgroundActivitySettings";
 import { AdvancedSettings } from "./AdvancedSettings";
 import { PullRequestLinksOpenInAppSetting } from "./IntegrationsSettings";
 import { StorageCleanupSections } from "./StorageSettings";
+import { ToolApprovalsSettings } from "./ToolApprovalsSettings";
 import { useCheckHarnessUpdates } from "../HarnessUpdatesAction";
 import { confirmAndInstallLocalUpdate, downloadLocalUpdate } from "../sidebar/SidebarUpdatePill";
 
@@ -2450,6 +2451,8 @@ export function ThreadsSettingsPanel() {
           ) : null}
         </SettingsSection>
       ) : null}
+
+      <ToolApprovalsSettings />
 
       <SettingsSection {...subsection("text-generation")}>
         <SettingsRow

@@ -8,6 +8,7 @@ import {
   ProjectMcpTransport as ProjectMcpTransportSchema,
   type AuthSessionId,
   type McpCatalogCredentialInput,
+  type McpCatalogDefinition,
   type McpCatalogSecretPrepareInput,
   type McpCatalogSessionForThreadInput,
   type McpCatalogOAuthTarget,
@@ -41,6 +42,8 @@ import * as Catalog from "./McpCatalogService.ts";
 import * as Application from "./McpCatalogApplicationService.ts";
 import { catalogBaselineForProject } from "./McpCatalogResolver.ts";
 import { hasCatalogTransportIdentityChange } from "./McpCatalogDefinitionIdentity.ts";
+import * as McpServerIcons from "./McpServerIcons.ts";
+import { catalogAlias } from "./ProjectMcpBroker.ts";
 import * as Secrets from "./ProjectMcpSecretStore.ts";
 import type { McpClientOAuthError } from "./McpClientOAuth.ts";
 import * as Sources from "./McpCredentialSources.ts";
@@ -165,6 +168,7 @@ const make = Effect.gen(function* () {
   const bindServer = yield* OAuth.makeServerBinding;
   const signInTo = yield* OAuth.makeServerSignIn;
   const random = yield* SecureRandom.SecureRandom;
+  const icons = yield* Effect.serviceOption(McpServerIcons.McpServerIcons);
   // A WebSocket can outlive its grant; resolve persisted authority on each call.
   const actorFor = Effect.fn("McpCatalogClientService.actorFor")(function* (
     sessionId: AuthSessionId,
@@ -702,8 +706,59 @@ const make = Effect.gen(function* () {
     yield* oauth.disconnect(binding).pipe(Effect.mapError(signInFailure));
     yield* application.disconnect(binding.serverId).pipe(Effect.ignore);
   });
+  const iconOf = Effect.fn("McpCatalogClientService.iconOf")(
+    function* (definition: McpCatalogDefinition) {
+      if (Option.isNone(icons) || definition.transport.type === "stdio") return undefined;
+      const { transport } = yield* sources.connection(definition.transport);
+      if (transport.type === "stdio") return undefined;
+      const binding = bindServer({
+        id: Secrets.credentialOwnerIdForDefinition(
+          definition.logicalServerId,
+          definition.definitionId,
+        ),
+        name: definition.name,
+        transport,
+      });
+      // A refresh it starts must finish and save, or a rotated token could be lost.
+      const token =
+        binding === undefined
+          ? undefined
+          : yield* oauth.accessToken(binding).pipe(Effect.uninterruptible);
+      return yield* icons.value.iconFor(
+        transport.url,
+        token === undefined ? undefined : { authorization: `Bearer ${token}` },
+      );
+    },
+    Effect.orElseSucceed(() => undefined),
+  );
+  /** The icons of the servers in Resources, by name and by the name their tools start with. */
+  const serverIcons = catalog.retainedDefinitions().pipe(
+    Effect.flatMap((definitions) =>
+      Effect.forEach(
+        new Map(
+          definitions.toReversed().map((definition) => [catalogAlias(definition.name), definition]),
+        ),
+        ([alias, definition]) =>
+          iconOf(definition).pipe(
+            Effect.map((icon) =>
+              icon === undefined
+                ? []
+                : [
+                    [definition.name, icon],
+                    [alias, icon],
+                  ],
+            ),
+          ),
+        { concurrency: 4 },
+      ),
+    ),
+    Effect.map((found): Readonly<Record<string, string>> => Object.fromEntries(found.flat())),
+    Effect.orElseSucceed((): Readonly<Record<string, string>> => ({})),
+    Effect.withSpan("McpCatalogClientService.serverIcons"),
+  );
   return {
     read,
+    serverIcons,
     write,
     writeAs,
     offersSignIn,

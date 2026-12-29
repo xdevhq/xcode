@@ -20,6 +20,8 @@ import { readLocalApi } from "../../localApi";
 import { useEnvironmentQuery } from "../../state/query";
 import { mcpCatalogEnvironment } from "../../state/resources";
 import { serverEnvironment } from "../../state/server";
+import { useMcpServerIcons } from "../chat/McpServerIconsContext";
+import { McpServerIcon } from "../McpServerIcon";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
@@ -191,6 +193,7 @@ export function McpCatalogSettings({
   const harnesses = useHarnessOptions(target);
   const harnessLabel = (id: HarnessInstanceId) =>
     harnesses.find((harness) => harness.id === id)?.label ?? id;
+  const icons = useMcpServerIcons(environmentId);
   const runner = useResourceCommand();
   const [dialog, setDialog] = useState<McpEditorTarget | null>(null);
   const [importing, setImporting] = useState(false);
@@ -333,6 +336,7 @@ export function McpCatalogSettings({
         <McpServerRow
           key={row.definition.definitionId}
           row={row}
+          icon={icons.get(row.name.toLowerCase())}
           inheritedLabel={inheritedFrom}
           overrideLabel={sessionScope ? "Thread override" : "Project override"}
           scopeLabel={sessionScope ? "this thread" : "this project"}
@@ -506,6 +510,7 @@ function McpSessionStatus({
 
 function McpServerRow({
   row,
+  icon,
   inheritedLabel,
   overrideLabel,
   scopeLabel,
@@ -523,6 +528,7 @@ function McpServerRow({
   onRemove,
 }: {
   row: McpCatalogRow;
+  icon: string | undefined;
   inheritedLabel: string;
   overrideLabel: string;
   scopeLabel: string;
@@ -546,7 +552,12 @@ function McpServerRow({
   const location = transport.type === "stdio" ? transport.command : transport.url;
   return (
     <ResourceRow
-      title={<span className="font-medium">{row.name}</span>}
+      title={
+        <>
+          <McpServerIcon icon={icon} command={transport.type === "stdio"} />
+          <span className="font-medium">{row.name}</span>
+        </>
+      }
       badges={
         <>
           <Badge size="sm" variant="secondary">
@@ -1503,7 +1514,7 @@ function McpServerEditor({
               <span>Use only this copy in X Code</span>
               <span className="text-xs text-muted-foreground">
                 Agents here stop loading {replaceable} from their own configs, so its tools don't
-                appear twice. Turn it back on in Settings → Tools.
+                appear twice. Turn it back on under Your agents' own servers.
               </span>
             </span>
             <Switch checked={replaceOwn} onCheckedChange={setReplaceOwn} />

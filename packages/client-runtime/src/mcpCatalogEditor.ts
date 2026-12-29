@@ -357,7 +357,7 @@ export function agentServersToImport(
   servers: ReadonlyArray<AgentMcpServer>,
   /** What Resources already has where the picked one would go. */
   transports: ReadonlyArray<ProjectMcpTransport>,
-  /** The servers in Settings → Tools. */
+  /** The servers settings.json still holds. */
   configs: Readonly<Record<string, McpServerConfig>>,
 ) {
   const rows = servers.map((server) => ({
@@ -371,7 +371,7 @@ export function agentServersToImport(
     status: isAgentServerInResources(server, transports)
       ? msg("Added")
       : isAgentMcpServerInXcode(server, configs)
-        ? msg("In Settings → Tools")
+        ? msg("Waiting to be moved here")
         : canImportAgentServer(server)
           ? null
           : msg("Needs an https:// address for its headers"),

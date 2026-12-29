@@ -16,7 +16,7 @@ import {
   STARTUP_HINT,
   STARTUP_LABEL,
 } from "@xcode/client-runtime/mcp-server-form";
-import type { AgentMcpServer, EnvironmentId, McpServerConfig, ProjectId } from "@xcode/contracts";
+import type { EnvironmentId, McpServerConfig, ProjectId } from "@xcode/contracts";
 import { T, useGT, useMessages } from "gt-react";
 import { PlusIcon, XIcon } from "lucide-react";
 import { useId, useRef, useState } from "react";
@@ -84,7 +84,6 @@ export function useMcpServerDialog(options: {
     add: () => open({ kind: "add" }),
     edit: (name: string, config: McpServerConfig, projectId?: ProjectId) =>
       open({ kind: "edit", name, config, projectId }),
-    importServer: (server: AgentMcpServer, name: string) => open({ kind: "import", name, server }),
     dialog,
   };
 }

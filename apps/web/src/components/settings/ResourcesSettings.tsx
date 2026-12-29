@@ -8,6 +8,7 @@ import { useResourceCatalogSubscriptions } from "../../state/resources";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
+import { AgentMcpServers } from "./AgentMcpServers";
 import { McpCatalogSettings } from "./McpCatalogSettings";
 import { McpServersNotMoved } from "./McpServersNotMoved";
 import { ResourceEmpty, ResourceHint, ResourceRow } from "./ResourceSettingsParts";
@@ -201,6 +202,9 @@ function ResourcesContent({ target }: { target: ResourceSettingsTarget }) {
           <McpCatalogSettings target={target} query={query} />
           {target.threadId === null ? (
             <McpServersNotMoved environmentId={target.environmentId} projectId={target.projectId} />
+          ) : null}
+          {target.projectId === null ? (
+            <AgentMcpServers environmentId={target.environmentId} query={query} />
           ) : null}
         </>
       ) : null}

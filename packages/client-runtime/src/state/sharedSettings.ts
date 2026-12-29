@@ -5,6 +5,7 @@ import type {
   ServerSettings,
 } from "@xcode/contracts";
 import { msg } from "gt-i18n";
+import type { EnvironmentProject } from "./models.ts";
 import type { ProjectGroup } from "./projectGrouping.ts";
 import type { EnvironmentConnectionPhase } from "../connection/presentation.ts";
 
@@ -72,7 +73,12 @@ export function projectToolApprovals(
     readonly projectId: ProjectId | null;
     readonly settings: ServerSettings;
   }[],
-  groups: readonly ProjectGroup[],
+  groups: readonly {
+    readonly label: string;
+    readonly members: readonly {
+      readonly project: Pick<EnvironmentProject, "environmentId" | "id" | "workspaceRoot">;
+    }[];
+  }[],
 ) {
   return targets.flatMap(({ environment, projectId, settings }) =>
     settings.codexMcpToolApprovals

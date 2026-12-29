@@ -15,4 +15,14 @@ describe("mcpToolPresentation", () => {
       toolSource: { key: "mcp:weather", name: "weather", kind: "integration" },
     });
   });
+
+  it.each([
+    { toolName: "mcp__xcode_catalog__notice_board__show_board" },
+    { serverName: "xcode_catalog", toolName: "notice_board__show_board" },
+  ])("names the server a Resources tool comes from: $toolName", (input) => {
+    expect(mcpToolPresentation(input)).toEqual({
+      title: "show board",
+      toolSource: { key: "mcp:notice_board", name: "notice board", kind: "integration" },
+    });
+  });
 });

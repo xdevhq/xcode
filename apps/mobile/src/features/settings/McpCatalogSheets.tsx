@@ -168,7 +168,7 @@ export function McpCatalogServerSheet(
         {connection.sections}
         {replaceable === null ? null : (
           <ListSection
-            footer={gt`Agents here stop loading ${{ server: replaceable }} from their own configs, so its tools don't appear twice. Turn it back on in Settings → Tools.`}
+            footer={gt`Agents here stop loading ${{ server: replaceable }} from their own configs, so its tools don't appear twice. Turn it back on under Your agents' own servers.`}
           >
             <ListToggleRow
               label={gt`Use only this copy in X Code`}

@@ -4197,6 +4197,7 @@ const layerRemainingWsRpc = (
         const harnessSessionsV2 = yield* HarnessSessionManager.HarnessSessionManagerV2;
         const mcpAppRequests = yield* McpAppRequests.McpAppRequests;
         const mcpSignIn = yield* McpSignIn.McpSignIn;
+        const mcpCatalogClient = yield* McpCatalogClientService.McpCatalogClientService;
         const toolsServersMove = yield* McpToolsServersMove.McpToolsServersMove;
         const agentMcpServers = yield* AgentMcpServers.AgentMcpServers;
         const analytics = yield* AnalyticsService.AnalyticsService;
@@ -5012,7 +5013,13 @@ const layerRemainingWsRpc = (
               }),
             };
           }),
-          [WS_METHODS.mcpServerIcons]: () => mcpSignIn.serverIcons,
+          [WS_METHODS.mcpServerIcons]: Effect.fn("Ws.mcpServerIcons")(function* () {
+            const [own, resources] = yield* Effect.all(
+              [mcpSignIn.serverIcons, mcpCatalogClient.serverIcons],
+              { concurrency: 2 },
+            );
+            return { icons: { ...own.icons, ...resources } };
+          }),
           [WS_METHODS.mcpGatewaySignInStart]: (input) => mcpSignIn.gatewaySignInStart(input),
           [WS_METHODS.mcpGatewaySignInComplete]: (input) => mcpSignIn.gatewaySignInComplete(input),
           [WS_METHODS.mcpGatewaySignOut]: (input) => mcpSignIn.gatewaySignOut(input),

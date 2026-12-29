@@ -1,4 +1,5 @@
 import type { ToolActivityIcon, ToolActivitySource } from "@xcode/contracts";
+import { CATALOG_MCP_SERVER } from "@xcode/shared/mcpApp";
 import {
   isXcodeMcpServerName,
   resolveXcodeMcpToolDefinition,
@@ -39,16 +40,24 @@ export function mcpToolPresentation(input: {
     typeof input.source === "object" && input.source !== null ? input.source : undefined;
   const qualified =
     typeof input.toolName === "string" ? /^mcp__(.+?)__(.+)$/i.exec(input.toolName) : null;
-  const server = normalizeMcpText(input.serverName ?? qualified?.[1] ?? input.serverDisplayName);
-  const tool = normalizeMcpText(qualified?.[2] ?? input.toolName);
-  if (server && tool && resolveXcodeMcpToolDefinition(`${server}.${tool}`)) return {};
+  const givenServer = normalizeMcpText(
+    input.serverName ?? qualified?.[1] ?? input.serverDisplayName,
+  );
+  const givenTool = normalizeMcpText(qualified?.[2] ?? input.toolName);
+  // Everything in Resources comes through one server, whose tool names start with the real one.
+  const fromResources =
+    givenServer === CATALOG_MCP_SERVER ? /^(.+?)__(.+)$/.exec(givenTool ?? "") : null;
+  const server = fromResources?.[1] ?? givenServer;
+  const tool = fromResources?.[2] ?? givenTool;
+  if (!fromResources && server && tool && resolveXcodeMcpToolDefinition(`${server}.${tool}`))
+    return {};
   const title =
     normalizeMcpText(input.title) ??
     (server && tool ? normalizeMcpText(tool.replace(/[_-]+/gu, " ")) : undefined);
   // X Code's own tools are never a third-party integration, even ones the summary registry lacks.
-  if (!server || isXcodeMcpServerName(server)) return title ? { title } : {};
+  if (!server || (!fromResources && isXcodeMcpServerName(server))) return title ? { title } : {};
   const name =
-    normalizeMcpText(input.serverDisplayName) ??
+    (fromResources ? undefined : normalizeMcpText(input.serverDisplayName)) ??
     normalizeMcpText(source && Reflect.get(source, "name")) ??
     normalizeMcpText(server.replace(/[_-]+/gu, " ")) ??
     server;

@@ -18,12 +18,6 @@ The mobile app lists each server once for all your environments. Tap one to sign
 it to more environments. A server's saved secrets stay on the environment that has them, so adding it
 to another one asks for them again.
 
-**Found in your agents** lists the servers Claude, Codex, Grok Build, Kiro,
-Antigravity and fx load from their own config files on that environment. **Add** copies one
-into X Code's list, so every agent gets it. `${NAME}` references come along; keys and other values
-written into the agent's config don't, so the form asks for them again. X Code never changes those
-files. A server that signs in with OAuth needs signing in again in X Code.
-
 If the file isn't valid JSON or holds a value X Code can't read, X Code runs on default settings
 until the file is fixed. The server log says what it couldn't read.
 

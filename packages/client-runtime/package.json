@@ -385,6 +385,7 @@
     "./mcp-server-form": "./src/mcpServerForm.ts",
     "./typed-text": "./src/typedText.ts",
     "./tools-settings": "./src/toolsSettings.ts",
+    "./agent-mcp-servers": "./src/agentMcpServers.ts",
     "./acp-agents": "./src/acpAgents.ts",
     "./acp-sessions": "./src/acpSessions.ts",
     "./argument-rows": "./src/argumentRows.ts",

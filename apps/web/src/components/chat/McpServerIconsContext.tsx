@@ -1,5 +1,4 @@
 import type { EnvironmentId, ToolActivityIcon } from "@xcode/contracts";
-import { useAtomValue } from "@effect/atom-react";
 import { useMessages } from "gt-react";
 import { createContext, type ReactNode, use } from "react";
 
@@ -7,6 +6,15 @@ import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 
 const McpServerIconsCtx = createContext<ReadonlyMap<string, ToolActivityIcon>>(new Map());
+
+/** The environment's MCP server icons by name in lower case, which one query holds for everyone. */
+export function useMcpServerIcons(environmentId: EnvironmentId): ReadonlyMap<string, string> {
+  const icons = useEnvironmentQuery(
+    serverEnvironment.mcpServerIcons({ environmentId, input: {} }),
+    useMessages(),
+  ).data?.icons;
+  return new Map(Object.entries(icons ?? {}).map(([name, icon]) => [name.toLowerCase(), icon]));
+}
 
 /**
  * The environment's MCP server icons, fetched once for a whole transcript. Tool rows carry only
@@ -19,18 +27,9 @@ export function McpServerIconsHarness({
   readonly environmentId: EnvironmentId;
   readonly children: ReactNode;
 }) {
-  // A Labs feature: without the gateway, no client asks for icons at all.
-  const gatewayOn =
-    useAtomValue(serverEnvironment.settingsValueAtom(environmentId))?.mcpGatewayEnabled === true;
-  const icons = useEnvironmentQuery(
-    gatewayOn ? serverEnvironment.mcpServerIcons({ environmentId, input: {} }) : null,
-    useMessages(),
-  ).data?.icons;
+  const icons = useMcpServerIcons(environmentId);
   const byName = new Map(
-    Object.entries(icons ?? {}).map(([name, logoUrl]) => [
-      name.toLowerCase(),
-      { _tag: "themed-logo" as const, logoUrl },
-    ]),
+    [...icons].map(([name, logoUrl]) => [name, { _tag: "themed-logo" as const, logoUrl }]),
   );
   return <McpServerIconsCtx value={byName}>{children}</McpServerIconsCtx>;
 }

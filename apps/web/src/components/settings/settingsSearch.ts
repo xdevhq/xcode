@@ -1451,11 +1451,8 @@ const SETTINGS_ROWS = [
     title: msg("MCP servers"),
     to: "/settings/tools",
     scope: "environment",
-    // One entry: Found in your agents is hidden from connections that can't add servers.
     searchTerms: [
-      msg("Found in your agents"),
       msg("tools mcp server add edit remove sign in sign out oauth gateway connector token revoke"),
-      msg("import mcp servers claude codex grok cursor kiro antigravity config"),
     ],
   },
   {
@@ -1600,7 +1597,14 @@ const SETTINGS_ROWS = [
     targetId: "mcp-servers",
     searchTerms: [
       msg("model context protocol tools oauth headers secrets providers session override"),
+      msg("import mcp servers claude codex grok cursor kiro antigravity config"),
     ],
+  },
+  {
+    id: "agent-mcp-servers",
+    title: msg("Your agents' own servers"),
+    to: "/settings/resources",
+    searchTerms: [msg("mcp server turn off failed to start sign in claude codex config")],
   },
   {
     id: "skills",

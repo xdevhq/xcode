@@ -46,8 +46,10 @@ import { serverEnvironment } from "../../state/server";
 import { useEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { McpCatalogSignInSheet } from "../threads/McpCatalogSignInSheet";
+import { useMcpServerIcons } from "../threads/McpServerIconsContext";
 import { WorkBlock, WorkText } from "../work/WorkParts";
 import { QueryFailure, RowMenu } from "./components/ResourceParts";
+import { AgentMcpServers } from "./AgentMcpServers";
 import type { MobileResourceTarget } from "./managedResourceActions";
 import { McpCatalogImportSheet } from "./McpCatalogImportSheet";
 import { McpCatalogOverrideSheet, McpCatalogServerSheet } from "./McpCatalogSheets";
@@ -73,6 +75,7 @@ export function McpCatalogSection({ target }: { readonly target: MobileResourceT
   const canReset = useAtomValue(mcpCatalogEnvironment.sessionReset.permissionAtom(environmentId));
   const canReadAgents = useEnvironmentScope(environmentId, AuthHarnessesManageScope);
   const updateSettings = useAtomCommand(serverEnvironment.updateSettings);
+  const icons = useMcpServerIcons(environmentId);
   const runner = useMcpCommand();
   // Its own, so a test that outlives the sheet never blocks or reports into the list.
   const testRunner = useMcpCommand();
@@ -226,6 +229,7 @@ export function McpCatalogSection({ target }: { readonly target: MobileResourceT
             key={row.definition.definitionId}
             environmentId={environmentId}
             row={row}
+            icon={icons.get(row.name.toLowerCase())}
             oauthTarget={oauthTargetFor(target, row, sessionScope ? snapshot : null)}
             harnessLabel={(id) => harnesses.find((harness) => harness.id === id)?.label ?? id}
             lock={mcpCatalogRowLock(row, config?.managedPolicy)}
@@ -247,6 +251,9 @@ export function McpCatalogSection({ target }: { readonly target: MobileResourceT
       </ListSection>
       {threadId === null ? (
         <McpServersNotMoved environmentId={environmentId} projectId={projectId} />
+      ) : null}
+      {threadId === null && projectId === null && canReadAgents ? (
+        <AgentMcpServers environmentId={environmentId} />
       ) : null}
       {importing ? (
         <McpCatalogImportSheet
@@ -326,6 +333,7 @@ type RowAction = "edit" | "override" | "toggle" | "remove-override" | "remove";
 function ServerRow(props: {
   readonly environmentId: EnvironmentId;
   readonly row: McpCatalogRow;
+  readonly icon: string | undefined;
   readonly oauthTarget: McpCatalogOAuthTarget | null;
   readonly harnessLabel: (id: McpCatalogRow["harnessInstanceIds"][number]) => string;
   readonly lock: ReturnType<typeof mcpCatalogRowLock>;
@@ -416,7 +424,7 @@ function ServerRow(props: {
   return (
     <>
       <ListRowLayout
-        leading={<McpServerIcon icon={undefined} command={transport.type === "stdio"} />}
+        leading={<McpServerIcon icon={props.icon} command={transport.type === "stdio"} />}
         label={row.name}
         description={description.join("\n")}
         problem={props.problem ?? signOut.failureFor("oauth")}

@@ -54,7 +54,13 @@ one project. Importing one copies it here, for all harnesses, and leaves the age
 Older servers that only speak SSE work too. X Code never reads a secret that an agent's config spells
 out, so you enter it again; one the config takes from a variable comes along. With **Use only this copy
 in X Code**, agents here stop loading their own server of that name, so its tools don't appear twice.
-Turn that back on in Settings → Tools.
+Turn that back on under **Your agents' own servers**.
+
+**Your agents' own servers** lists what Claude, Codex, Grok Build, Kiro, Antigravity and fx load from their
+own config files on the environment. It is shown for the whole environment, not for a single project. A
+server that failed to start or needs a sign-in comes first, with **Sign in** and a link to the thread that
+reported it. Switch off one that Claude or Codex loads to leave it out of every X Code thread there; its
+config stays as it is. Other agents' servers can only be changed in their own configs.
 
 X Code starts a local command when an agent first uses one of its tools. The first session runs it
 once to learn its tools; later sessions of the same harness in the project see them right away. It

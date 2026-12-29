@@ -22,7 +22,7 @@ import {
   type ServerSettingsPatch,
   type McpServerProjectOverride,
 } from "@xcode/contracts";
-import { isAgentMcpServerOff, isXcodeMcpServer } from "@xcode/shared/agentTools";
+import { isAgentMcpServerOff } from "@xcode/shared/agentTools";
 import { fileDisplayName } from "@xcode/shared/path";
 import { Atom } from "effect/reactivity";
 import * as Schema from "effect/Schema";
@@ -247,39 +247,6 @@ export type McpServerSource =
   | "agent"
   | { readonly transport: McpServerTransport; readonly projectId?: ProjectId };
 
-/** What Remove does about a failed server, or null when settings can't stop it from loading. */
-export function mcpFailureSource(
-  settings: ServerSettings,
-  { name, definedBy, projectId, canDisable }: McpServerFailure,
-): McpServerSource | null {
-  switch (definedBy) {
-    case "settings": {
-      const config = configOf(settings.mcpServers, name);
-      return config ? { transport: config.transport } : null;
-    }
-    case "project": {
-      const transport = projectId
-        ? settings.projectSettingsOverrides[projectId]?.mcpServers?.[name]?.transport
-        : undefined;
-      return projectId && transport ? { transport, projectId } : null;
-    }
-    case "agent":
-      return canDisable && !isXcodeMcpServer(settings, name) ? "agent" : null;
-  }
-}
-
-/** The setting Remove would change, which an administrator's policy can lock. */
-export function mcpFailureSettingPath({ name, definedBy, projectId }: McpServerFailure): string {
-  switch (definedBy) {
-    case "settings":
-      return `mcpServers.${name}`;
-    case "project":
-      return `projectSettingsOverrides.${projectId}.mcpServers.${name}`;
-    case "agent":
-      return "disabledAgentMcpServers";
-  }
-}
-
 /** The client's commands for one environment, as removing and saving a server use them. */
 export interface McpServerCommands {
   readonly signOut: (input: McpGatewaySignOutInput) => Promise<AtomCommandResult<unknown, unknown>>;
@@ -309,7 +276,7 @@ export async function removeMcpServer(
 export function removeMcpServerCopy(source: McpServerSource): string {
   if (source === "agent") {
     return msg(
-      "Agents in X Code will stop loading this server. The original config stays in place. You can turn it back on under Found in your agents.",
+      "Agents in X Code will stop loading this server. The original config stays in place. You can turn it back on under Your agents' own servers.",
     );
   }
   return source.transport.type === "http"
@@ -535,62 +502,6 @@ export const canSetMcpStartup = (
   settings?.mcpGatewayEnabled === true &&
   policy?.limits?.mcpGateway !== false &&
   !isManagedSettingPath(policy, "eagerMcpServers");
-
-function sortAgentMcpServers(
-  servers: ReadonlyArray<AgentMcpServer>,
-  configs: Readonly<Record<string, McpServerConfig>>,
-): ReadonlyArray<AgentMcpServer> {
-  const rank = (server: AgentMcpServer) => {
-    if (server.transport === undefined) return 2;
-    return isAgentMcpServerInXcode(server, configs) ? 1 : 0;
-  };
-  return [...servers].sort(
-    (left, right) => rank(left) - rank(right) || left.name.localeCompare(right.name),
-  );
-}
-
-/** The filter's value for servers from every agent. */
-export const ALL_AGENTS = "all";
-
-/** What "Found in your agents" lists for the chosen agent. `servers` is null until they're read. */
-export function agentMcpServerList(
-  servers: ReadonlyArray<AgentMcpServer> | null,
-  settings: Pick<
-    ServerSettings,
-    "disabledAgentMcpServers" | "mcpServers" | "projectSettingsOverrides"
-  >,
-  agentFilter: string,
-) {
-  // The agents found, once each, in the order they first appear.
-  const agents = [
-    ...new Map(
-      (servers ?? [])
-        .flatMap((server) => server.sources)
-        .map((source) => [source.driver as string, source]),
-    ).values(),
-  ];
-  // An agent whose servers are gone falls back to all of them.
-  const shown = agents.some((source) => source.driver === agentFilter) ? agentFilter : ALL_AGENTS;
-  // A disabled server may come from a file X doesn't read, such as a plugin's.
-  const found = new Set((servers ?? []).map((server) => server.name));
-  return {
-    agents,
-    shown,
-    servers: sortAgentMcpServers(
-      (servers ?? []).filter(
-        (server) =>
-          shown === ALL_AGENTS || server.sources.some((source) => source.driver === shown),
-      ),
-      settings.mcpServers,
-    ),
-    unlisted:
-      shown === ALL_AGENTS
-        ? settings.disabledAgentMcpServers.filter(
-            (name) => isAgentMcpServerOff(settings, name) && !found.has(name),
-          )
-        : [],
-  };
-}
 
 /** Short label for the From column, using project folder names instead of full paths. */
 export function formatAgentSourcesCompact(sources: ReadonlyArray<AgentMcpServerSource>): string {

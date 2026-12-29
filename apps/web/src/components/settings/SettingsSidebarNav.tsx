@@ -465,8 +465,9 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
                             onClick={() => {
                               setCompactSearchOpen(false);
                               void navigate({
-                                to: "/settings/tools",
+                                to: "/settings/resources",
                                 search: { machine: environmentId },
+                                hash: "agent-mcp-servers",
                                 replace: true,
                               });
                             }}

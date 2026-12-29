@@ -1,6 +1,14 @@
-import { suggestMcpServerName, type AgentMcpServer, type McpServerConfig } from "@xcode/contracts";
+import {
+  DEFAULT_SERVER_SETTINGS,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  suggestMcpServerName,
+  type AgentMcpServer,
+  type McpServerConfig,
+} from "@xcode/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
+import { agentOwnMcpServers } from "./agentMcpServers.ts";
 import { isAgentMcpServerInXcode } from "./toolsSettings.ts";
 
 const transport = { type: "http", url: "https://tracker.example/mcp", headers: [] } as const;
@@ -63,5 +71,50 @@ describe("isAgentMcpServerInXcode", () => {
         isAgentMcpServerInXcode(agentServer("s", found), { s: { enabled: true, transport: own } }),
       ).toBe(expected);
     }
+  });
+});
+
+describe("agentOwnMcpServers", () => {
+  const server = (name: string, driver: string, url: string): AgentMcpServer => ({
+    name,
+    transport: { type: "http", url, headers: [] },
+    valuesToEnter: [],
+    dropped: [],
+    sources: [{ driver: HarnessDriverKind.make(driver), agent: driver, file: "config" }],
+  });
+
+  it("lists each name once, problems first, and switches only what an agent can leave out", () => {
+    const settings = {
+      ...DEFAULT_SERVER_SETTINGS,
+      disabledAgentMcpServers: ["parts", "from-a-plugin"],
+    };
+    const failure = {
+      name: "tickets",
+      canDisable: true,
+      definedBy: "agent" as const,
+      projectId: null,
+      instanceId: HarnessInstanceId.make("codex"),
+      harness: "Codex",
+    };
+    const rows = agentOwnMcpServers(
+      [
+        server("desk", "claudeAgent", "https://desk.example/mcp"),
+        server("desk", "codex", "https://other.example/mcp"),
+        server("grok.only", "grok", "https://grok.example/mcp"),
+        server("dotted.name", "codex", "https://dotted.example/mcp"),
+        server("parts", "claudeAgent", "https://parts.example/mcp"),
+      ],
+      settings,
+      [failure],
+    );
+    expect(rows.map(({ name, on, canSwitch }) => [name, on, canSwitch])).toEqual([
+      ["tickets", true, true],
+      ["desk", true, true],
+      ["dotted.name", true, false],
+      ["from-a-plugin", false, true],
+      ["grok.only", true, false],
+      ["parts", false, true],
+    ]);
+    expect(rows[1]!.addresses).toEqual(["https://desk.example/mcp", "https://other.example/mcp"]);
   });
 });
