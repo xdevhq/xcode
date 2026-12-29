@@ -255,6 +255,8 @@ function makeService(input: {
   readonly trackers: ReadonlyArray<IssueTrackerApi>;
   readonly bindings?: Record<string, IssueTrackerProjectBinding>;
   readonly unreadableBindings?: boolean;
+  /** The repository each fresh read of a checkout finds, when a test moves it. */
+  readonly repositoryNow?: () => string;
 }) {
   return Effect.gen(function* () {
     const bindingsLayer = Layer.effect(
@@ -291,7 +293,13 @@ function makeService(input: {
           Layer.succeed(
             RepositoryIdentityResolver.RepositoryIdentityResolver,
             RepositoryIdentityResolver.RepositoryIdentityResolver.of({
-              resolve: () => Effect.succeed(null),
+              resolve: () =>
+                Effect.sync(() =>
+                  input.repositoryNow === undefined
+                    ? null
+                    : (project({ id: "now", repository: input.repositoryNow() })
+                        .repositoryIdentity ?? null),
+                ),
             }),
           ),
         ),
@@ -914,6 +922,88 @@ describe("IssueService with a standalone tracker", () => {
         _tag: "IssueOperationError",
         operation: "listProjects",
       });
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "searches every tracker a project has, and reports a failure only when none answers",
+    () =>
+      Effect.gen(function* () {
+        const failing: Partial<IssueTrackerApi> = {
+          listIssues: () =>
+            Effect.fail(
+              new IssueTrackerError({
+                tracker: GITHUB,
+                operation: "list",
+                reason: "unauthenticated",
+                detail: "down",
+              }),
+            ),
+        };
+        const searching = (linear: Partial<IssueTrackerApi>) =>
+          makeService({
+            projects: [project({ id: "web", repository: "acme/web" }), project({ id: "notes" })],
+            trackers: [fakeTracker(failing), fakeStandaloneTracker(linear)],
+            bindings: { ["web" as ProjectId]: { tracker: LINEAR, scope: "ENG" } },
+          });
+        const queries: Array<string | undefined> = [];
+        const service = yield* searching({
+          listIssues: (input) =>
+            Effect.sync(() => {
+              queries.push(input.query);
+              return { items: [{ ...issue("ENG-12"), displayKey: "ENG-12" }], nextCursor: null };
+            }),
+        });
+        const projectId = "web" as ProjectId;
+        expect(yield* service.search({ projectId, query: " crash " })).toEqual({
+          entries: [
+            {
+              number: 12,
+              displayKey: "ENG-12",
+              title: "Issue ENG-12",
+              url: "https://github.com/acme/web/issues/ENG-12",
+              state: "open",
+            },
+          ],
+        });
+        expect(queries).toEqual(["crash"]);
+
+        const empty = yield* searching({});
+        expect(yield* empty.search({ projectId, query: "none" })).toEqual({ entries: [] });
+        const down = yield* searching(failing);
+        expect(yield* Effect.flip(down.search({ projectId, query: "" }))).toMatchObject({
+          _tag: "IssueUnavailableError",
+          reason: "unauthenticated",
+        });
+        expect(
+          yield* Effect.flip(down.search({ projectId: "notes" as ProjectId, query: "" })),
+        ).toMatchObject({ _tag: "IssueUnavailableError", reason: "tracker-unsupported" });
+        expect(
+          yield* Effect.flip(down.search({ projectId: "gone" as ProjectId, query: "" })),
+        ).toMatchObject({ _tag: "IssueOperationError", reason: "not-found" });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("refuses issues of a repository the project left while they were searched", () =>
+    Effect.gen(function* () {
+      let repository = "acme/web";
+      const service = yield* makeService({
+        projects: [project({ id: "web", repository: "acme/web" })],
+        trackers: [
+          fakeTracker({
+            listIssues: () =>
+              Effect.sync(() => {
+                repository = "acme/moved";
+                return { items: [issue("1")], nextCursor: null };
+              }),
+          }),
+        ],
+        repositoryNow: () => repository,
+      });
+      const error = yield* Effect.flip(
+        service.search({ projectId: "web" as ProjectId, query: "" }),
+      );
+      expect(error).toMatchObject({ _tag: "IssueOperationError", operation: "search" });
     }).pipe(Effect.scoped),
   );
 

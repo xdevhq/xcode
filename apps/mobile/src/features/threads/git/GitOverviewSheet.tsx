@@ -473,6 +473,28 @@ function GitOverviewSheetContent(props: GitOverviewSheetProps) {
         </ListSection>
       ) : null}
 
+      {isRepo || trackedRepositoryCount > 0 ? (
+        <ListSection>
+          <ListRow
+            icon="git.commit"
+            label={gt`Stage & history`}
+            description={gt`Stage files, commit what is staged, and browse commits`}
+            onPress={() => {
+              const params = {
+                environmentId: String(environmentId),
+                threadId: String(threadId),
+                ...repositoryParams,
+              };
+              if (presentation === "sheet") {
+                navigation.dispatch(StackActions.replace("GitSourceControl", params));
+              } else {
+                presentRoute(() => navigation.navigate("GitSourceControl", params));
+              }
+            }}
+          />
+        </ListSection>
+      ) : null}
+
       {listsRepositories ? (
         <ThreadRepositoryRows
           threadRef={threadRef}

@@ -18,7 +18,6 @@ import * as SkillWatch from "./skills/SkillWatchService.ts";
 import * as NativeSkills from "./skills/NativeSkillObservationService.ts";
 import * as TextCatalog from "./managedTextResources/ManagedTextResourceCatalogService.ts";
 import * as ResourceAuthority from "./ResourceMutationAuthority.ts";
-import * as IssueSearch from "./sourceControl/IssueSearchService.ts";
 import * as ProjectTerminals from "./terminal/ProjectTerminalService.ts";
 import * as ProjectWorkRuntime from "./projectWork/ProjectWorkRuntime.ts";
 import * as HarnessEventLoggers from "@xcode/harness-core/server/HarnessEventLoggers";
@@ -179,6 +178,7 @@ import * as LocalAssetNavigation from "./preview/LocalAssetNavigation.ts";
 import * as ServerBrowserStream from "./preview/ServerBrowserStream.ts";
 import * as PreviewBrowser from "./preview/PreviewBrowser.ts";
 import * as ProcessRunner from "./processRunner.ts";
+import * as CheckoutActions from "./git/CheckoutActions.ts";
 import * as GitManager from "./git/GitManager.ts";
 import * as EnvironmentTheme from "./environmentTheme.ts";
 import * as HomeWidgets from "./homeWidgets.ts";
@@ -1232,7 +1232,6 @@ const layerMakeRoutes = Layer.mergeAll(
     Layer.provide(McpCatalogAgentServers.layer.pipe(Layer.provideMerge(McpToolsServersMove.layer))),
     Layer.provide(McpCatalogClientService.layer),
     Layer.provide(ProjectTerminals.ProjectTerminalServiceLive),
-    Layer.provide(IssueSearch.layer),
     Layer.provide(ResourceAuthority.layer),
     Layer.provide(TextCatalog.layer),
     Layer.provide(SkillDeployment.layer),
@@ -1259,7 +1258,8 @@ const layerMakeRoutes = Layer.mergeAll(
       ).pipe(Layer.provideMerge(HandoffGit.layer)),
     ),
     // Share the service so HTTP/WS clients single-flight reads and invalidate each other's cached patches.
-    Layer.provide(layerPullRequestService),
+    // People (WebSocket) and agents (/mcp) change a checkout through the same CheckoutActions.
+    Layer.provide(CheckoutActions.layer.pipe(Layer.provideMerge(layerPullRequestService))),
     Layer.provide(layerThreadIssueService),
     Layer.provide(layerIssueService),
 

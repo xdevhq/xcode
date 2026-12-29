@@ -144,7 +144,7 @@ import { placeholderThreadTitle } from "../orchestration-v2/placeholderThreadTit
 import { firstLineTitle } from "./firstLineTitle.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as RunAdmission from "../orchestration-v2/RunAdmission.ts";
-import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
+import * as GitWorkflowService from "../git/GitWorkflowService.ts";
 import { isSnoozed } from "../orchestration-v2/ThreadSettlementService.ts";
 import { userFacingDispatchErrorMessage } from "../orchestration-v2/UserFacingErrors.ts";
 import * as ProjectService from "../project/ProjectService.ts";
@@ -1892,7 +1892,7 @@ const make = Effect.gen(function* () {
   const scheduledTasks = yield* ScheduledTaskService.ScheduledTaskService;
   const projects = yield* ProjectService.ProjectService;
   const threadLaunch = yield* ThreadLaunchService.ThreadLaunchService;
-  const gitDriver = yield* GitVcsDriver.GitVcsDriver;
+  const gitWorkflow = yield* GitWorkflowService.GitWorkflowService;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
   const remoteDelegation = yield* RemoteDelegation.RemoteDelegation;
   const sql = yield* SqlClient.SqlClient;
@@ -2971,7 +2971,7 @@ const make = Effect.gen(function* () {
   );
 
   const refExists = (cwd: string, revision: string) =>
-    gitDriver.resolveCommit({ cwd, revision }).pipe(
+    gitWorkflow.resolveCommit({ cwd, revision }).pipe(
       Effect.as(true),
       Effect.orElseSucceed(() => false),
     );
@@ -2979,12 +2979,12 @@ const make = Effect.gen(function* () {
   const resolveScheduledTaskBaseRef = Effect.fn(
     "OrchestratorMcpService.resolveScheduledTaskBaseRef",
   )(function* (cwd: string) {
-    const remoteName = yield* gitDriver
+    const remoteName = yield* gitWorkflow
       .resolvePrimaryRemoteName(cwd)
       .pipe(Effect.orElseSucceed(() => null));
     const conventional = ["main", "master"];
     if (remoteName !== null) {
-      const remoteDefault = yield* gitDriver
+      const remoteDefault = yield* gitWorkflow
         .resolveDefaultBranchName(cwd, remoteName)
         .pipe(Effect.orElseSucceed(() => null));
       // Fetch does not update a recorded HEAD, so it can outlive the branch it names.
@@ -3966,7 +3966,7 @@ const make = Effect.gen(function* () {
         };
       } else if (input.isolation === "worktree" && !isRetryOfAcceptedDelegation) {
         const project = yield* requireProject(parent.thread.projectId);
-        const base = yield* gitDriver
+        const base = yield* gitWorkflow
           .resolveCommit({
             cwd: parent.thread.worktreePath ?? project.workspaceRoot,
             revision: "HEAD",
@@ -3980,7 +3980,7 @@ const make = Effect.gen(function* () {
         // parent checkout in another repository (such as a Git folder inside
         // Scratch) would hand it a commit it cannot find.
         if (parent.thread.worktreePath !== null) {
-          yield* gitDriver
+          yield* gitWorkflow
             .resolveCommit({ cwd: project.workspaceRoot, revision: base.commitSha })
             .pipe(
               Effect.mapError(() =>
@@ -3996,7 +3996,7 @@ const make = Effect.gen(function* () {
         const branch = parent.thread.branch;
         const branchAtBase =
           branch !== null &&
-          (yield* gitDriver
+          (yield* gitWorkflow
             .resolveCommit({ cwd: project.workspaceRoot, revision: `refs/heads/${branch}` })
             .pipe(
               Effect.map((resolved) => resolved.commitSha === base.commitSha),
@@ -5276,7 +5276,7 @@ export const layer: Layer.Layer<
   | Digest.Digest
   | ThreadManagementService.ThreadManagementService
   | ThreadLaunchService.ThreadLaunchService
-  | GitVcsDriver.GitVcsDriver
+  | GitWorkflowService.GitWorkflowService
   | HarnessRegistry.HarnessRegistry
   | HarnessAdapterRegistry.HarnessAdapterRegistryV2
   | ScheduledTaskService.ScheduledTaskService

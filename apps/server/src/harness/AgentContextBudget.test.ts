@@ -29,6 +29,7 @@ import * as DeviceService from "../device/DeviceService.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as EnvironmentThemeService from "../environmentTheme.ts";
 import * as HomeWidgets from "../homeWidgets.ts";
+import * as CheckoutActions from "../git/CheckoutActions.ts";
 import * as GitManager from "../git/GitManager.ts";
 import * as GitWorkflowService from "../git/GitWorkflowService.ts";
 import * as IssueService from "../issue/IssueService.ts";
@@ -312,6 +313,7 @@ const layerAdvertisedTools = McpHttpServer.layerTools.pipe(
   ),
   Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
   Layer.provide(PullRequestSyncReactor.layer),
+  Layer.provide(Layer.mock(CheckoutActions.CheckoutActions)({})),
   Layer.provide(layerPeersAndHandoff),
   Layer.provide(AuthSessions.layer.pipe(Layer.provide(SqlitePersistence.layerMemory))),
   Layer.provide(Layer.mock(ThreadReplies.ChannelThreadReplies)({})),

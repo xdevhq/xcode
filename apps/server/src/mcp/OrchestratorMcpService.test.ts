@@ -96,6 +96,7 @@ import {
 import * as HarnessAdapterRegistry from "../orchestration-v2/HarnessAdapterRegistry.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
+import * as GitWorkflowService from "../git/GitWorkflowService.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as PeerLinks from "../peer/PeerLinks.ts";
 import * as PeerMcpClient from "../peer/PeerMcpClient.ts";
@@ -475,6 +476,22 @@ const layerOrchestratorMcp = (
   if (overrides.wrapGit !== undefined) {
     const wrap = overrides.wrapGit;
     layer = layer.pipe(
+      Layer.provide(
+        // The support layer built this service over the unwrapped driver.
+        Layer.effect(
+          GitWorkflowService.GitWorkflowService,
+          Effect.gen(function* () {
+            const workflow = yield* GitWorkflowService.GitWorkflowService;
+            const driver = wrap(yield* GitVcsDriver.GitVcsDriver);
+            return GitWorkflowService.GitWorkflowService.of({
+              ...workflow,
+              resolveCommit: driver.resolveCommit,
+              resolvePrimaryRemoteName: driver.resolvePrimaryRemoteName,
+              resolveDefaultBranchName: driver.resolveDefaultBranchName,
+            });
+          }),
+        ),
+      ),
       Layer.provide(
         Layer.effect(GitVcsDriver.GitVcsDriver, Effect.map(GitVcsDriver.GitVcsDriver, wrap)),
       ),
@@ -6344,7 +6361,7 @@ it.effect.each(["owned", "archived", "revoked"] as const)(
           dispatch: () => Effect.die("An owned escape must not create a thread."),
         }),
         Layer.mock(ThreadLaunchService.ThreadLaunchService)({}),
-        Layer.mock(GitVcsDriver.GitVcsDriver)({}),
+        Layer.mock(GitWorkflowService.GitWorkflowService)({}),
         Layer.mock(HarnessRegistry.HarnessRegistry)({}),
         Layer.mock(HarnessAdapterRegistry.HarnessAdapterRegistryV2)({}),
         Layer.mock(ScheduledTaskService.ScheduledTaskService)({
@@ -6677,7 +6694,7 @@ it.effect.each([
           },
         }),
         Layer.mock(ThreadLaunchService.ThreadLaunchService)({}),
-        Layer.mock(GitVcsDriver.GitVcsDriver)({}),
+        Layer.mock(GitWorkflowService.GitWorkflowService)({}),
         Layer.mock(HarnessRegistry.HarnessRegistry)({}),
         Layer.mock(HarnessAdapterRegistry.HarnessAdapterRegistryV2)({}),
         Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),

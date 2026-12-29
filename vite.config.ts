@@ -534,6 +534,7 @@ export default defineConfig({
       // Test files only (the rule checks the filename).
       "xcode/no-polling-loop-in-tests": "error",
       "xcode/no-layout-command-approval-writes": "error",
+      "xcode/no-raw-git-in-transports": "error",
       "xcode/no-raw-mcp-registration": "error",
       "xcode/no-real-time-wait-in-tests": "error",
       "xcode/no-test-in-loop": "error",

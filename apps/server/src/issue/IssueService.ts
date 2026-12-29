@@ -33,6 +33,8 @@ import {
   type IssueReactionInput,
   type IssueRef,
   type IssueScopeRef,
+  type IssueSearchInput,
+  type IssueSearchResult,
   type IssueSetStateInput,
   type IssueSummariesInput,
   type IssueSummary,
@@ -69,6 +71,7 @@ import {
 } from "../sourceControl/mergedListPage.ts";
 
 const DEFAULT_LIST_LIMIT = 50;
+const SEARCH_LIMIT = 50;
 const SCOPE_CONCURRENCY = 4;
 // Every client polls linked issues; one shared read per window keeps them off the tracker's quota.
 const DETAIL_CACHE_TTL = Duration.seconds(30);
@@ -223,6 +226,8 @@ export class IssueService extends Context.Service<
       },
       IssueError
     >;
+    /** Issues of one project's trackers for the composer, each addressed by its URL. */
+    readonly search: (input: IssueSearchInput) => Effect.Effect<IssueSearchResult, IssueError>;
     readonly summaries: (
       input: IssueSummariesInput,
     ) => Effect.Effect<ReadonlyArray<IssueSummary>, IssueError>;
@@ -490,7 +495,10 @@ const make = Effect.gen(function* () {
       ),
     );
 
-  const list: IssueService["Service"]["list"] = Effect.fn("IssueService.list")(function* (input) {
+  /** A listing with what it cannot carry: which failure each scope had, and how many answered. */
+  const readList = Effect.fnUntraced(function* (
+    input: Parameters<IssueService["Service"]["list"]>[0],
+  ) {
     if (Object.values(input.cursors ?? {}).some((cursor) => parseResumePoint(cursor) === null)) {
       return yield* new IssueOperationError({
         operation: "list",
@@ -519,6 +527,7 @@ const make = Effect.gen(function* () {
     const slices: ListSlice<IssueListEntry>[] = [];
     const errors: IssueListProjectError[] = [];
     const nextCursors: Record<string, string> = {};
+    const failures: IssueTrackerError[] = [];
 
     const involvement = input.involvement ?? "all";
     const sort = input.sort ?? "updated";
@@ -606,6 +615,7 @@ const make = Effect.gen(function* () {
           if (page._tag === "Failure") {
             if (continuing?.[key] !== undefined) nextCursors[key] = continuing[key];
             recordFailure(project, page.failure);
+            failures.push(page.failure);
             // A fork or a multi-team binding reads several scopes; the failure names its own.
             const forked = supported.some(
               (other) => other.project.id === project.project.id && other.scope !== project.scope,
@@ -669,7 +679,7 @@ const make = Effect.gen(function* () {
       },
     });
     Object.assign(nextCursors, merged.nextCursors);
-    return {
+    const listed: Effect.Success<ReturnType<IssueService["Service"]["list"]>> = {
       viewers: Object.fromEntries(viewers),
       trackers: [...trackers.values()],
       entries: merged.rows,
@@ -690,7 +700,84 @@ const make = Effect.gen(function* () {
             }),
           }),
     };
+    return { listed, failures, answered: slices.length };
   });
+
+  const list: IssueService["Service"]["list"] = Effect.fn("IssueService.list")((input) =>
+    readList(input).pipe(Effect.map(({ listed }) => listed)),
+  );
+
+  /** What a project's issues are read from: its folder, its repository now, and its scopes. */
+  const searchedFrom = Effect.fnUntraced(function* (projectId: ProjectId) {
+    const project = yield* projects.getShell(projectId).pipe(
+      Effect.mapError(
+        (cause) =>
+          new IssueOperationError({
+            operation: "search",
+            detail: "The project could not be read.",
+            cause,
+          }),
+      ),
+    );
+    if (Option.isNone(project)) {
+      return yield* new IssueOperationError({
+        operation: "search",
+        detail: "The project is unavailable.",
+        reason: "not-found",
+      });
+    }
+    const { workspaceRoot } = project.value;
+    const [identity, { supported }] = yield* Effect.all(
+      [
+        repositoryIdentities
+          .resolve(workspaceRoot, { refresh: true })
+          .pipe(Effect.orElseSucceed(() => null)),
+        listProjects({ projectId }),
+      ],
+      { concurrency: "unbounded" },
+    );
+    return [
+      workspaceRoot,
+      identity?.canonicalKey ?? "",
+      ...supported.map(listCursorKey).sort(),
+    ].join("\0");
+  });
+
+  const search: IssueService["Service"]["search"] = Effect.fn("IssueService.search")(
+    function* (input) {
+      const before = yield* searchedFrom(input.projectId);
+      const query = input.query.trim();
+      const { listed, failures, answered } = yield* readList({
+        projectId: input.projectId,
+        state: "all",
+        limit: SEARCH_LIMIT,
+        cutToLimit: true,
+        ...(query === "" ? {} : { query }),
+      });
+      if ((listed.scopes ?? []).length === 0) {
+        return yield* new IssueUnavailableError({ reason: "tracker-unsupported" });
+      }
+      // A tracker that answered still serves the search, matches or not, when another failed.
+      const failed = failures[0];
+      if (failed !== undefined && answered === 0) return yield* toIssueError("search")(failed);
+      // A project moved or bound elsewhere meanwhile must not offer its old repository's issues.
+      if ((yield* searchedFrom(input.projectId)) !== before) {
+        return yield* new IssueOperationError({
+          operation: "search",
+          detail: "The project's repository or tracker changed during the search.",
+        });
+      }
+      return {
+        entries: listed.entries.flatMap(({ displayKey, title, url, state }) => {
+          // Older clients require a number, and every tracker's key ends in one.
+          const number = Number(/\d+$/u.exec(displayKey)?.[0]);
+          return Number.isSafeInteger(number) && number > 0
+            ? [{ number, displayKey, title: title.slice(0, 2_048), url, state: state.category }]
+            : [];
+        }),
+      };
+    },
+  );
 
   const toDetail = (
     project: SupportedProject & { readonly writable: boolean },
@@ -1134,6 +1221,7 @@ const make = Effect.gen(function* () {
 
   return IssueService.of({
     list,
+    search: interactive(search),
     summaries,
     detail: traced("detail", detail),
     linkMetadata: traced("linkMetadata", linkMetadata),

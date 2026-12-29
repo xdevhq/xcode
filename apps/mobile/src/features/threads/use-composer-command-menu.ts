@@ -669,8 +669,8 @@ export function useComposerCommandMenu({
             id: item.id,
             type: "issue",
             issue: item.issue,
-            label: `#${item.issue.number}`,
-            description: item.issue.title,
+            label: item.label,
+            description: item.description,
           }));
     }
 

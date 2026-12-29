@@ -74,7 +74,15 @@ type RootParams = ReactNavigation.RootParamList;
 
 function useGitNavigate(replace: boolean | undefined) {
   const navigation = useNavigation();
-  return <Name extends "GitConfirm" | "GitCommit" | "GitBranches" | "GitOverview" | "ThreadReview">(
+  return <
+    Name extends
+      | "GitConfirm"
+      | "GitCommit"
+      | "GitBranches"
+      | "GitOverview"
+      | "GitSourceControl"
+      | "ThreadReview",
+  >(
     name: Name,
     params: RootParams[Name],
   ) => {
@@ -579,6 +587,16 @@ export function useThreadGitPanelItems(props: ThreadGitMenuProps): ReadonlyArray
           ? gt`Turn diffs`
           : gt`Turn diffs and worktree changes`,
       onPress: model.openReview,
+    },
+    {
+      id: "git-source-control",
+      title: gt`Stage & history`,
+      icon: "git.commit",
+      disabled: !(model.isRepo || repositoriesOnly) || !hasThread,
+      subtitle: hasThread
+        ? gt`Stage files, commit what is staged, and browse commits`
+        : requiresThread,
+      onPress: () => navigate("GitSourceControl", routeParams),
     },
     {
       id: "git-branches",

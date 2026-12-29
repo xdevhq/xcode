@@ -22,7 +22,11 @@ it("inserts the selected typed issue URL without changing surrounding draft text
   });
   expect(composerIssueItems({ entries: [issue] })[0]).toMatchObject({
     type: "issue",
-    label: "#123 Fix crash",
+    label: "#123",
+    description: "Fix crash",
+  });
+  expect(composerIssueItems({ entries: [{ ...issue, displayKey: "ENG-123" }] })[0]).toMatchObject({
+    label: "ENG-123",
   });
   const insertion = insertComposerIssueReference("Fix #iss:123 next", 4, 12, issue);
   expect(insertion.text).toBe(`Fix ${issue.url} next`);

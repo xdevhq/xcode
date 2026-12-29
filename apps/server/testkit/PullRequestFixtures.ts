@@ -13,6 +13,7 @@ import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 
 import * as BackgroundPolicy from "../src/background/BackgroundPolicy.ts";
+import * as CheckoutActions from "../src/git/CheckoutActions.ts";
 import * as GitManager from "../src/git/GitManager.ts";
 import * as RepositoryIdentityResolver from "../src/project/RepositoryIdentityResolver.ts";
 import * as PullRequestService from "../src/pullRequest/PullRequestService.ts";
@@ -83,6 +84,25 @@ export function v2PullRequestThread(thread: PullRequestTestThread): Orchestratio
 
 const unused = (name: string) => () => Effect.die(new Error(`Unexpected call to ${name}`));
 
+export const checkoutActionsTestLayer = (
+  overrides: Partial<CheckoutActions.CheckoutActions["Service"]> = {},
+): Layer.Layer<CheckoutActions.CheckoutActions> =>
+  Layer.succeed(CheckoutActions.CheckoutActions, {
+    pull: unused("CheckoutActions.pull"),
+    mutateIndex: unused("CheckoutActions.mutateIndex"),
+    commitStaged: unused("CheckoutActions.commitStaged"),
+    runStackedAction: () => Stream.die(new Error("Unexpected call to runStackedAction")),
+    createPullRequest: unused("CheckoutActions.createPullRequest"),
+    preparePullRequestThread: unused("CheckoutActions.preparePullRequestThread"),
+    createRef: unused("CheckoutActions.createRef"),
+    switchRef: unused("CheckoutActions.switchRef"),
+    createWorktree: unused("CheckoutActions.createWorktree"),
+    removeWorktree: unused("CheckoutActions.removeWorktree"),
+    initRepository: unused("CheckoutActions.initRepository"),
+    publishRepository: unused("CheckoutActions.publishRepository"),
+    ...overrides,
+  });
+
 export function gitManagerTestLayer(
   overrides: Partial<GitManager.GitManager["Service"]> = {},
 ): Layer.Layer<GitManager.GitManager> {
@@ -107,6 +127,7 @@ export function gitManagerTestLayer(
     generateStagedCommitMessage: unused("GitManager.generateStagedCommitMessage"),
     runStackedAction: unused("GitManager.runStackedAction"),
     createPullRequest: unused("GitManager.createPullRequest"),
+    worktreeOfBranch: unused("GitManager.worktreeOfBranch"),
     subscribePullRequestStateChanges: Effect.succeed(Stream.empty),
     ...overrides,
   });
