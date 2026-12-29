@@ -1,9 +1,14 @@
 import type { ServerHarness } from "@xcode/contracts";
 import { type M, mSource, msg } from "gt-i18n";
-
-import type { HarnessInstanceEnablement } from "./harnessInstanceSettings.ts";
-import { matrixStateLabel } from "./environmentMatrix.ts";
-import { getHarnessVersionLabel } from "./harnessStatus.ts";
+import {
+  type HarnessInstanceEnablement,
+  missingHarnessProgram,
+} from "./harnessInstanceSettings.ts";
+import {
+  getHarnessVersionLabel,
+  getHarnessInstanceSummary,
+  harnessStatusTone,
+} from "./harnessStatus.ts";
 import { harnessCellState } from "./harnessesMatrix.ts";
 import { harnessVersionState } from "./harnessUpdate.ts";
 
@@ -20,6 +25,7 @@ export const firstSentence = (text: string): string =>
     .split(/(?<=[.!?])\s/u, 1)[0]!;
 
 export interface HarnessPageStatus {
+  readonly dot: ReturnType<typeof harnessStatusTone>;
   readonly text: string;
   /** What is wrong, when no other row of the page says it. */
   readonly line: string | null;
@@ -27,15 +33,19 @@ export interface HarnessPageStatus {
   readonly full: string | null;
 }
 
-/** How a harness is doing, in a word or two. */
+/** How a harness is doing, in the words the list has for it. */
 export function harnessPageStatus(
   harness: ServerHarness | undefined,
   enablement: HarnessInstanceEnablement,
+  config: unknown,
   resolve: M = mSource,
 ): HarnessPageStatus {
   const state = harnessCellState(harness, enablement);
   const said = harness?.message?.trim() || harness?.unavailableReason?.trim() || null;
-  const text = resolve(state.kind === "sign-in" ? msg("Not signed in") : matrixStateLabel(state));
+  const enabled = enablement.enabled || enablement.mixed;
+  const summary = getHarnessInstanceSummary(harness, enabled, resolve);
+  const text = summary.account ?? summary.headline;
+  const dot = harnessStatusTone(harness, enabled);
   // The Account section offers the sign-in, and the install where X Code can do it.
   if (
     state.kind !== "failed" ||
@@ -44,12 +54,14 @@ export function harnessPageStatus(
     harnessVersionState(harness, { enabled: true, dispatching: false }).advisory?.emphasis ===
       "strong"
   ) {
-    return { text, line: null, full: null };
+    return { dot, text, line: null, full: null };
   }
+  const missing = missingHarnessProgram(harness, config, resolve);
   return {
+    dot,
     text,
     line: harness.installed && said !== null ? firstSentence(said) : null,
-    full: said,
+    full: missing === null ? said : `${missing.title}. ${missing.detail}`.replaceAll("`", ""),
   };
 }
 
@@ -140,7 +152,7 @@ export function harnessVersionRow(
       }
     : {
         label: advisory.title,
-        does: { kind: "explain", text: advisory.detail },
+        does: { kind: "explain", text: advisory.detail ?? advisory.title },
         isUpdating,
         failure,
         footer: null,

@@ -1,4 +1,9 @@
-import { DEFAULT_SERVER_SETTINGS, type ServerSettings, EnvironmentId } from "@xcode/contracts";
+import {
+  DEFAULT_SERVER_SETTINGS,
+  type ServerHarness,
+  type ServerSettings,
+  EnvironmentId,
+} from "@xcode/contracts";
 import { applyServerSettingsPatch } from "@xcode/shared/serverSettings";
 import { describe, expect, it } from "vite-plus/test";
 import {
@@ -6,9 +11,16 @@ import {
   sameUsageSourceAddress,
   usageSourceId,
   usageSourceTarget,
+  usageSourceWithAddress,
   buildUsageSourceRows,
+  saveUsageSource,
+  usageLimitChoice,
+  usageSourceForm,
+  usageSourceSecret,
+  usageSourceView,
 } from "./usageSources.ts";
 import type { HarnessesEnvironment } from "./harnessesMatrix.ts";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 
 describe("adding usage limit sources", () => {
   it.each([["http://proxy.test:8318/hub-a", "http://proxy.test:8318/hub-b"]])(
@@ -113,4 +125,125 @@ it("lists a loopback quota source once per environment", () => {
     );
   expect(targets("https://quota.test/quota")).toEqual([["a", "b"]]);
   expect(targets("http://127.0.0.1:9000/quota")).toEqual([["a"], ["b"]]);
+});
+
+describe("editing a usage limit source", () => {
+  const url = "https://hub.test";
+  const environment = (id: string, managementKey: string, enabled: boolean) =>
+    ({
+      environmentId: EnvironmentId.make(id),
+      label: id,
+      machine: "laptop",
+      online: true,
+      canManage: true,
+      canWriteSettings: true,
+      harnesses: [],
+      config: {
+        settings: {
+          ...DEFAULT_SERVER_SETTINGS,
+          usageLimitSources: { [`${id}-hub`]: { kind: "http", url, managementKey, enabled } },
+        },
+      },
+    }) as unknown as HarnessesEnvironment;
+  const environments = [environment("a", "marker-a", false), environment("b", "marker-b", true)];
+  const [row] = buildUsageSourceRows(environments);
+
+  it.each([
+    { patch: { label: "Work" }, keys: ["marker-a", "marker-b"], asksAgain: false },
+    { patch: { url: "https://other.test" }, keys: ["", ""], asksAgain: true },
+  ])("keeps each environment's own key and switch: $patch", async ({ patch, keys, asksAgain }) => {
+    const form = { ...usageSourceForm(environments, row!), ...patch };
+    const view = usageSourceView(form, environments);
+    expect(view.keyNote !== null).toBe(asksAgain);
+    const written: unknown[] = [];
+    await saveUsageSource(
+      view.targets.chosen,
+      form,
+      view.source!,
+      (id) =>
+        environments.find(({ environmentId }) => environmentId === id)?.config?.settings
+          .usageLimitSources,
+      async (_, { usageLimitSources }) => {
+        written.push(usageLimitSources);
+        return AsyncResult.success(null);
+      },
+    );
+    const saved = { kind: "http", url, ...patch };
+    expect(written).toEqual([
+      { "a-hub": { ...saved, managementKey: keys[0], enabled: false } },
+      { "b-hub": { ...saved, managementKey: keys[1], enabled: true } },
+    ]);
+  });
+
+  it("takes away a token reference that was cleared", async () => {
+    const reference = { provider: "work", reference: "op://Work/Hub/key" };
+    const single = [environment("a", reference as never, true)];
+    const [only] = buildUsageSourceRows(single);
+    const form = { ...usageSourceForm(single, only!), key: { sourceId: null, text: "" } };
+    const view = usageSourceView(form, single);
+    const written: unknown[] = [];
+    await saveUsageSource(
+      view.targets.chosen,
+      form,
+      view.source!,
+      () => single[0]!.config?.settings.usageLimitSources,
+      async (_, patch) => {
+        written.push(patch.usageLimitSources);
+        return AsyncResult.success(null);
+      },
+    );
+    expect(written).toEqual([{ "a-hub": { kind: "http", url, managementKey: "", enabled: true } }]);
+  });
+});
+
+it("still edits one of two sources saved with the same address", () => {
+  const source = { kind: "http", url: "https://hub.test", managementKey: "", enabled: true };
+  const sources = { a: source, b: source, c: { ...source, url: "https://c.test" } } as never;
+  const taken = (id: string) =>
+    usageSourceWithAddress(sources, { kind: "http", url: source.url }, id as never);
+  expect(taken("a")).toBeUndefined();
+  expect(taken("c")).toBe(source);
+});
+
+it("gives a saved token to the same command only", () => {
+  const saved = {
+    kind: "command",
+    command: "/opt/usage",
+    args: ["--json"],
+    managementKey: "marker",
+    enabled: true,
+  } as const;
+  expect(usageSourceSecret(saved, saved, "")).toMatchObject({ value: "marker", stored: true });
+  expect(usageSourceSecret(saved, { ...saved, args: ["--all"] }, "")).toMatchObject({
+    value: "",
+    leftBehind: true,
+  });
+});
+
+it("offers a choice of limits only to a working harness without its own", () => {
+  const harness = (driver: string, patch: Partial<ServerHarness> = {}) =>
+    ({
+      driver,
+      instanceId: driver,
+      enabled: true,
+      installed: true,
+      status: "ready",
+      auth: { status: "authenticated" },
+      models: [],
+      ...patch,
+    }) as unknown as ServerHarness;
+  const codex = harness("codex", { usageLimits: { checkedAt: "", windows: [] } as never });
+  const choice = (shown: ServerHarness, mappings: Record<string, string> | null = {}) =>
+    usageLimitChoice({ harness: shown, harnesses: [codex, shown], mappings: mappings as never });
+  expect(choice(harness("omp"))).toMatchObject({
+    value: "unmapped",
+    options: [{ value: "unmapped" }, { value: "codex", label: "Codex" }],
+  });
+  expect(choice(codex)).toBeNull();
+  expect(choice(harness("omp"), null)).toBeNull();
+  expect(choice(harness("omp", { installed: false }))).toBeNull();
+  // A saved choice can still be taken back.
+  expect(choice(harness("omp", { installed: false }), { omp: "claudeAgent" })?.value).toBe(
+    "claudeAgent",
+  );
 });

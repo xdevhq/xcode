@@ -1,13 +1,9 @@
 import { thrownErrorMessage } from "@xcode/client-runtime/errors";
 import { HarnessInstanceIcon } from "../chat/HarnessInstanceIcon";
 import { Radio as RadioPrimitive } from "@base-ui/react/radio";
-import { CheckIcon, ChevronDownIcon } from "lucide-react";
-import { useState } from "react";
+import { CheckIcon, ChevronRightIcon, ExternalLinkIcon } from "lucide-react";
+import { useState, type FormEvent, type KeyboardEvent, useId, useRef } from "react";
 import { T, useGT, useMessages, Var } from "gt-react";
-import {
-  deriveAvailableInstanceId,
-  deriveInstanceId,
-} from "@xcode/client-runtime/harness-instance-ids";
 import { squashAtomCommandFailure } from "@xcode/client-runtime/state/runtime";
 import type { HarnessClientDefinition } from "@xcode/harness-core/client";
 import {
@@ -24,10 +20,13 @@ import {
   usePersistEnvironmentHarnessInstanceMutation,
 } from "../../hooks/useSettings";
 import { cn } from "../../lib/utils";
-import { managedInstanceLocks } from "@xcode/client-runtime/harness-instance-settings";
+import {
+  managedInstanceLocks,
+  deriveHarnessInstanceRows,
+} from "@xcode/client-runtime/harness-instance-settings";
 import { useManagedPolicy } from "../../state/managedPolicy";
 import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
-import { Button } from "../ui/button";
+import { Button, InlineButton } from "../ui/button";
 import { Dialog } from "../ui/dialog";
 import { Badge } from "../ui/badge";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
@@ -40,23 +39,12 @@ import { SettingsGroup } from "./SettingsGroup";
 import { SettingsRow } from "./settingsLayout";
 import { HarnessSettingsForm } from "./HarnessSettingsForm";
 import { deriveHarnessSettingsFields } from "@xcode/client-runtime/harness-settings-form";
-import { WizardPanel, WizardPopup, WizardHeader, WizardFooter } from "../ui/wizard";
-import {
-  ADD_HARNESS_WIZARD_STEPS,
-  ACP_REGISTRY_WIZARD_STEPS,
-  LOCAL_ACP_WIZARD_STEPS,
-  resolveAcpRegistryWizardNavigation,
-  resolveWizardNavigation,
-  updateHarnessIdentityDraft,
-  type HarnessIdentityDraft,
-  type WizardNavigation,
-} from "./AddHarnessInstanceDialog.logic";
-import { AddHarnessInstanceWizardSteps } from "./AddHarnessInstanceWizardSteps";
+import { WizardPanel, WizardPopup, WizardHeader, WizardFooter, WizardSteps } from "../ui/wizard";
 import { AcpRegistrySearchStep, useAcpRegistrySearch } from "./AcpRegistrySearchStep";
 import { HarnessWizardAuthenticationStep } from "./HarnessWizardAuthenticationStep";
 import { AddManagedCodexAccountDialog } from "./CodexSetupSection";
 import { MultipleAccountsNote } from "./MultipleAccountsNote";
-import { HarnessEnvironmentSection } from "./HarnessInstanceCard";
+import { HarnessEnvironmentSection } from "./HarnessEnvironmentSection";
 import { useSecretSources } from "./SecretSourceInput";
 import { acpRegistryAgentConfig } from "@xcode/client-runtime/acp-agents";
 import {
@@ -65,43 +53,102 @@ import {
   newHarnessInstanceId,
   newHarnessInstanceIdProblem,
   takenHarnessInstanceIds,
+  acpManualProblems,
+  defaultNewHarnessName,
+  newHarnessNameProblem,
 } from "@xcode/client-runtime/new-harness";
+import { useAtomValue } from "@effect/atom-react";
+import * as Schema from "effect/Schema";
+import { flushSync } from "react-dom";
+import { harnessesIgnoringCheckedAtAtom } from "../../state/server";
+import { Alert, AlertDescription } from "../ui/alert";
+import { Spinner } from "../ui/spinner";
 
-const DEFAULT_DRIVER_KIND = HarnessDriverKind.make("codex");
-const ACP_REGISTRY_DRIVER_KIND = HarnessDriverKind.make("acpRegistry");
-const DEFAULT_DRIVER_OPTION = harnessClients.definitions[0]!;
-const FEATURED_DRIVER_OPTIONS = NEW_HARNESS_DEFINITIONS.filter(
-  (option) => option.featured !== false,
-);
-const MORE_DRIVER_OPTIONS = NEW_HARNESS_DEFINITIONS.filter((option) => option.featured === false);
-const EMPTY_CONFIG_DRAFT: Record<string, unknown> = {};
+const CODEX_DRIVER_KIND = HarnessDriverKind.make("codex");
+const ACP_DRIVER_KIND = HarnessDriverKind.make("acpRegistry");
+const ACP_DEFINITION = harnessClients.get(ACP_DRIVER_KIND)!;
+const HARNESS_OPTIONS = [
+  ...NEW_HARNESS_DEFINITIONS.filter((option) => option.featured !== false),
+  ...NEW_HARNESS_DEFINITIONS.filter((option) => option.featured === false),
+];
+
+/** The agent form's fields that must be filled in, apart from the ones that go under Advanced. */
+const pickAcpFields = (...keys: ReadonlyArray<string>) => ({
+  driverKind: ACP_DRIVER_KIND,
+  settingsSchema: Schema.Struct(
+    Object.fromEntries(keys.map((key) => [key, ACP_DEFINITION.settingsSchema.fields[key]!])),
+  ),
+});
+const ACP_COMMAND_FORM = pickAcpFields("commandPath");
+const ACP_ID_FORM = pickAcpFields("agentId");
+const ACP_ID_ADVANCED_FORM = pickAcpFields("commandPath", "authMethodId");
+
+/** What is being added: a built-in harness, or one of the three ways to add another agent. */
+type Choice =
+  | { readonly kind: "harness"; readonly driver: HarnessDriverKind }
+  | { readonly kind: "agent"; readonly agent: AcpRegistrySearchAgent }
+  | { readonly kind: "command" }
+  | { readonly kind: "agentId" };
+
+const choiceKey = (choice: Choice): string =>
+  choice.kind === "harness"
+    ? choice.driver
+    : choice.kind === "agent"
+      ? `agent:${choice.agent.id}`
+      : choice.kind;
+
+interface Draft {
+  /** Null while the name is the suggested one. */
+  readonly label: string | null;
+  readonly accentColor: string;
+  /** Null while the ID follows the name. */
+  readonly instanceIdOverride: string | null;
+  readonly config: Record<string, unknown> | undefined;
+  readonly environment: ReadonlyArray<HarnessInstanceEnvironmentVariable>;
+}
+
+const newDraft = (choice: Choice): Draft => ({
+  label: null,
+  accentColor: "",
+  instanceIdOverride: null,
+  config:
+    choice.kind === "agent"
+      ? acpRegistryAgentConfig(choice.agent)
+      : choice.kind === "command"
+        ? { source: "local", commandArgs: [] }
+        : undefined,
+  environment: [],
+});
+
 function HarnessOptionGrid({
   options,
+  added,
   value,
   disabled,
   onValueChange,
-  ...labelProps
 }: {
   readonly options: ReadonlyArray<HarnessClientDefinition>;
-  readonly value: HarnessDriverKind;
+  readonly added: ReadonlySet<string>;
+  readonly value: HarnessDriverKind | null;
   readonly disabled: boolean;
   readonly onValueChange: (value: string) => void;
-  readonly "aria-label"?: string;
-  readonly "aria-labelledby"?: string;
 }) {
+  const gt = useGT();
   return (
     <RadioGroup
-      {...labelProps}
+      aria-label={gt({ context: "wizard step" })`Harness`}
       disabled={disabled}
       value={value}
-      onValueChange={onValueChange}
+      onValueChange={(next) => {
+        if (next !== null) onValueChange(next);
+      }}
       className="grid grid-cols-1 sm:grid-cols-2"
     >
       {options.map((option) => (
         <RadioPrimitive.Root
           key={option.driverKind}
           value={option.driverKind}
-          className="relative flex cursor-pointer items-center gap-3 rounded-lg bg-card px-3 py-3 text-left text-muted-foreground outline-none ring-1 ring-black/5 hover:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-checked:bg-primary/8 data-checked:text-foreground data-checked:ring-2 data-checked:ring-inset data-checked:ring-primary data-checked:hover:bg-primary/8 dark:bg-white/3 dark:ring-white/5 dark:hover:bg-white/5 dark:data-checked:bg-primary/15 dark:data-checked:ring-primary dark:data-checked:hover:bg-primary/15"
+          className="relative flex min-h-11 cursor-pointer items-center gap-3 rounded-lg bg-card px-3 py-2 text-left text-muted-foreground outline-none ring-1 ring-black/5 hover:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-checked:bg-primary/8 data-checked:text-foreground data-checked:ring-2 data-checked:ring-inset data-checked:ring-primary data-checked:hover:bg-primary/8 dark:bg-white/3 dark:ring-white/5 dark:hover:bg-white/5 dark:data-checked:bg-primary/15 dark:data-checked:ring-primary dark:data-checked:hover:bg-primary/15"
         >
           <HarnessInstanceIcon
             driverKind={option.driverKind}
@@ -111,20 +158,98 @@ function HarnessOptionGrid({
           <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">
             {option.label}
           </span>
+          {option.badgeLabel ? (
+            <Badge variant="warning" size="sm">
+              {option.badgeLabel}
+            </Badge>
+          ) : null}
+          {added.has(option.driverKind) ? (
+            <span className="text-xs text-muted-foreground">
+              {gt({ context: "harness is already set up" })`Added`}
+            </span>
+          ) : null}
           <RadioPrimitive.Indicator
             className="grid size-5 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground"
             aria-hidden
           >
             <CheckIcon className="size-3.5 shrink-0" />
           </RadioPrimitive.Indicator>
-          {option.badgeLabel ? (
-            <Badge variant="warning" size="sm">
-              {option.badgeLabel}
-            </Badge>
-          ) : null}
         </RadioPrimitive.Root>
       ))}
     </RadioGroup>
+  );
+}
+
+/** Codex runs on the CLI. The ChatGPT connection stays reachable, as the limited choice it is. */
+function CodexAccountChoice({
+  value,
+  environmentLabel,
+  onChange,
+}: {
+  readonly value: "cli" | "chatgpt";
+  readonly environmentLabel: string;
+  readonly onChange: (value: "cli" | "chatgpt") => void;
+}) {
+  const gt = useGT();
+  return value === "cli" ? (
+    <p className="text-xs text-muted-foreground">
+      {gt`Uses the Codex CLI on ${{ environment: environmentLabel }} and its sign-in.`}{" "}
+      <InlineButton onClick={() => onChange("chatgpt")}>
+        <T>Connect a ChatGPT account instead</T>
+      </InlineButton>
+    </p>
+  ) : (
+    <p className="text-xs text-muted-foreground">
+      <T>
+        X Code installs its own copy of Codex and signs it in with your browser. It has no usage
+        limits and no fast speeds here.
+      </T>{" "}
+      <InlineButton onClick={() => onChange("cli")}>
+        <T>Use the Codex CLI instead</T>
+      </InlineButton>
+    </p>
+  );
+}
+
+function AgentLinks({ agent }: { readonly agent: AcpRegistrySearchAgent }) {
+  const gt = useGT();
+  return (
+    <div className="flex shrink-0 flex-wrap justify-end gap-2">
+      {agent.website ? (
+        <Button
+          size="sm"
+          variant="outline"
+          render={
+            <a
+              aria-label={gt`Open documentation for ${{ name: agent.name }} (${{ id: agent.id }})`}
+              href={agent.website}
+              rel="noreferrer"
+              target="_blank"
+            />
+          }
+        >
+          <T>Docs</T>
+          <ExternalLinkIcon aria-hidden />
+        </Button>
+      ) : null}
+      {agent.repository ? (
+        <Button
+          size="sm"
+          variant="outline"
+          render={
+            <a
+              aria-label={gt`Open source for ${{ name: agent.name }} (${{ id: agent.id }})`}
+              href={agent.repository}
+              rel="noreferrer"
+              target="_blank"
+            />
+          }
+        >
+          {gt({ context: "link to source code" })`Source`}
+          <ExternalLinkIcon aria-hidden />
+        </Button>
+      ) : null}
+    </div>
   );
 }
 
@@ -134,10 +259,12 @@ interface AddHarnessInstanceDialogProps {
   readonly environmentLabel: string;
   readonly onOpenChange: (open: boolean) => void;
   readonly onCreated?: (instanceId: HarnessInstanceId, driver: HarnessDriverKind) => void;
-  /** Opens with "Show more" expanded, so the ACP Registry search is in view. */
+  /** Opens at the agent search instead of the built-in harnesses. */
   readonly showMoreHarnesses?: boolean;
-  /** False leaves out the link to connect a ChatGPT account, as the Welcome page does. */
+  /** False leaves out the choice to connect a ChatGPT account, as the Welcome page does. */
   readonly offerChatGptAccount?: boolean;
+  /** False where `onCreated` opens the new harness's page, which has its own sign-in. */
+  readonly signInAfterAdding?: boolean;
 }
 
 export function AddHarnessInstanceDialog({
@@ -146,261 +273,221 @@ export function AddHarnessInstanceDialog({
   environmentLabel,
   onOpenChange,
   onCreated,
-  showMoreHarnesses: initialShowMoreHarnesses = false,
+  showMoreHarnesses = false,
   offerChatGptAccount = true,
+  signInAfterAdding = true,
 }: AddHarnessInstanceDialogProps) {
   const gt = useGT();
   const m = useMessages();
+  const formId = useId();
   const settings = useEnvironmentSettings(environmentId);
   const secretSources = useSecretSources(environmentId);
   const persistHarnessInstance = usePersistEnvironmentHarnessInstanceMutation(environmentId);
   const canManageHarnesses = useEnvironmentScope(environmentId, AuthHarnessesManageScope);
-
-  const [wizardStep, setWizardStep] = useState(0);
-  const [addingChatGptAccount, setAddingChatGptAccount] = useState(false);
+  const serverHarnesses = useAtomValue(harnessesIgnoringCheckedAtAtom(environmentId));
   // Drivers the administrator's policy leaves out are not offered at all.
   const managedPolicy = useManagedPolicy(environmentId);
-  const featuredDriverOptions = FEATURED_DRIVER_OPTIONS.filter((option) =>
+  const options = HARNESS_OPTIONS.filter((option) =>
     isManagedDriverAllowed(managedPolicy, option.driverKind),
   );
-  const moreDriverOptions = MORE_DRIVER_OPTIONS.filter((option) =>
-    isManagedDriverAllowed(managedPolicy, option.driverKind),
+  const agentsAllowed = isManagedDriverAllowed(managedPolicy, ACP_DRIVER_KIND);
+  const addedDrivers = new Set<string>(
+    deriveHarnessInstanceRows(settings, serverHarnesses).map((row) => row.driver),
   );
-  const acpRegistryAllowed = isManagedDriverAllowed(managedPolicy, ACP_REGISTRY_DRIVER_KIND);
-  const [driver, setDriver] = useState<HarnessDriverKind>(
-    () =>
-      (featuredDriverOptions[0] ?? moreDriverOptions[0])?.driverKind ??
-      (acpRegistryAllowed ? ACP_REGISTRY_DRIVER_KIND : DEFAULT_DRIVER_KIND),
+
+  const [step, setStep] = useState(0);
+  const [choice, setChoice] = useState<Choice>(() => ({
+    kind: "harness",
+    driver:
+      (options.find((option) => !addedDrivers.has(option.driverKind)) ?? options[0])?.driverKind ??
+      CODEX_DRIVER_KIND,
+  }));
+  // The tile Back returns to after an agent was opened from the list below the tiles.
+  const [selectedDriver, setSelectedDriver] = useState(
+    choice.kind === "harness" ? choice.driver : CODEX_DRIVER_KIND,
   );
-  const [identityByDriver, setIdentityByDriver] = useState<Record<string, HarnessIdentityDraft>>(
-    {},
-  );
-  const [selectedAcp, setSelectedAcp] = useState<AcpRegistrySearchAgent | null>(null);
-  const [localEnvironment, setLocalEnvironment] = useState<
-    ReadonlyArray<HarnessInstanceEnvironmentVariable>
-  >([]);
-  const [isManualAcpConfiguration, setIsManualAcpConfiguration] = useState(false);
-  const [showMoreHarnesses, setShowMoreHarnesses] = useState(initialShowMoreHarnesses);
-  const [configByDriver, setConfigByDriver] = useState<Record<string, Record<string, unknown>>>({});
-  const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false);
+  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  const [codexAccount, setCodexAccount] = useState<"cli" | "chatgpt">("cli");
+  const [addingChatGptAccount, setAddingChatGptAccount] = useState(false);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [attempted, setAttempted] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const [createdInstanceId, setCreatedInstanceId] = useState<HarnessInstanceId | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [created, setCreated] = useState<{
+    readonly instanceId: HarnessInstanceId;
+    readonly name: string;
+  } | null>(null);
 
-  const existingIds = takenHarnessInstanceIds(settings);
+  const popupRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
+  // Closing doesn't stop a save on its way, so its result then goes to a toast.
+  const closed = useRef(false);
 
-  const driverOption = harnessClients.get(driver) ?? DEFAULT_DRIVER_OPTION;
-  const isAcpRegistry = driver === ACP_REGISTRY_DRIVER_KIND;
-  const showRegistrySearch =
-    !createdInstanceId &&
-    !addingChatGptAccount &&
-    wizardStep === 0 &&
-    !(isAcpRegistry && isManualAcpConfiguration);
-  // Searches while Show more is closed, so the fold opens on results.
-  const registry = useAcpRegistrySearch(environmentId, showRegistrySearch);
-  const isPreparingRegistryAgent = registry.preparingId !== null;
-  const defaultIdentity: HarnessIdentityDraft = {
-    label: driverOption.label,
-    accentColor: "",
-    instanceIdOverride: null,
-  };
-  const { label, accentColor, instanceIdOverride } = identityByDriver[driver] ?? defaultIdentity;
-  const instanceId = newHarnessInstanceId({ driver, label, instanceIdOverride }, existingIds);
-  const driverSettingsFields = deriveHarnessSettingsFields(driverOption, undefined, m);
-  const instanceIdError = newHarnessInstanceIdProblem(instanceId, existingIds, m);
-  const showInstanceIdError = hasAttemptedSubmit && instanceIdError !== null;
-  const identityStep = 1;
-  const previewLabel = label.trim() || gt`${{ harness: driverOption.label }} Workspace`;
+  const registry = useAcpRegistrySearch(
+    environmentId,
+    agentsAllowed && step === 0 && !addingChatGptAccount,
+  );
+  const isPreparingAgent = registry.preparingId !== null;
 
-  const configDraft = configByDriver[driver] ?? EMPTY_CONFIG_DRAFT;
-  const isLocalAcp = isAcpRegistry && isManualAcpConfiguration && configDraft.source === "local";
-  const localCommandPath =
-    typeof configDraft.commandPath === "string" ? configDraft.commandPath.trim() : "";
-  const manualAgentId = typeof configDraft.agentId === "string" ? configDraft.agentId.trim() : "";
-  const acpSelectionError = isLocalAcp
-    ? localCommandPath.length > 0
-      ? null
-      : gt`Executable is required.`
-    : selectedAcp !== null || (isManualAcpConfiguration && manualAgentId.length > 0)
-      ? null
-      : gt`Select an ACP or configure one manually.`;
-  const wizardStepSummaries = isAcpRegistry
-    ? ([
-        isLocalAcp ? gt`Local ACP command` : (selectedAcp?.name ?? (manualAgentId || null)),
-        previewLabel,
-        null,
-      ] as const)
-    : ([driverOption.label, previewLabel, null] as const);
-  const setConfigDraft = (config: Record<string, unknown> | undefined) => {
-    setConfigByDriver((existing) => {
-      const next = { ...existing };
-      if (config === undefined || Object.keys(config).length === 0) {
-        delete next[driver];
-      } else {
-        next[driver] = config;
-      }
-      return next;
-    });
-  };
-  const selectDriver = (value: string) => {
-    setDriver(HarnessDriverKind.make(value));
-    setIsManualAcpConfiguration(false);
-    setHasAttemptedSubmit(false);
-  };
-  const setIdentityDraft = (update: Partial<HarnessIdentityDraft>) => {
-    setIdentityByDriver((existing) => ({
+  const key = choiceKey(choice);
+  const driver = choice.kind === "harness" ? choice.driver : ACP_DRIVER_KIND;
+  const definition = harnessClients.get(driver) ?? ACP_DEFINITION;
+  const draft = drafts[key] ?? newDraft(choice);
+  const updateDraft = (patch: Partial<Draft>) => {
+    setSaveError(null);
+    setDrafts((existing) => ({
       ...existing,
-      [driver]: { ...(existing[driver] ?? defaultIdentity), ...update },
+      [key]: { ...(existing[key] ?? newDraft(choice)), ...patch },
     }));
   };
 
-  const applyWizardNavigation = (navigation: WizardNavigation) => {
-    if (isSaving || isPreparingRegistryAgent || createdInstanceId) return;
-    if (navigation.kind === "blocked") {
-      setHasAttemptedSubmit(true);
-    }
-    if (isAcpRegistry && !isLocalAcp && navigation.kind === "navigate" && navigation.step === 2) {
-      void handleSave();
-      return;
-    }
-    setWizardStep(navigation.step);
-  };
-
-  const navigateToStep = (requestedStep: number) => {
-    applyWizardNavigation(
-      isAcpRegistry
-        ? isLocalAcp
-          ? resolveWizardNavigation(wizardStep, requestedStep, LOCAL_ACP_WIZARD_STEPS.length, {
-              instanceIdError,
-              prerequisite: { step: 0, error: acpSelectionError },
-            })
-          : resolveAcpRegistryWizardNavigation(wizardStep, requestedStep, {
-              instanceIdError,
-              selectionError: acpSelectionError,
-            })
-        : resolveWizardNavigation(wizardStep, requestedStep, ADD_HARNESS_WIZARD_STEPS.length, {
-            instanceIdError,
-          }),
-    );
-  };
-
-  const handleAcpPrepared = (agent: AcpRegistrySearchAgent) => {
-    setDriver(ACP_REGISTRY_DRIVER_KIND);
-    const nextLabel = agent.name;
-    const nextInstanceId = deriveAvailableInstanceId(
-      (candidateLabel) => deriveInstanceId(ACP_REGISTRY_DRIVER_KIND, candidateLabel),
-      nextLabel,
-      existingIds,
-    );
-    setSelectedAcp(agent);
-    setIsManualAcpConfiguration(false);
-    setIdentityByDriver((existing) =>
-      updateHarnessIdentityDraft(existing, ACP_REGISTRY_DRIVER_KIND, {
-        label: nextLabel,
-        instanceIdOverride: nextInstanceId,
-      }),
-    );
-    setConfigByDriver((existing) => ({
-      ...existing,
-      [ACP_REGISTRY_DRIVER_KIND]: acpRegistryAgentConfig(agent),
-    }));
-    setHasAttemptedSubmit(false);
-    setWizardStep(1);
-  };
-
-  const handleManualAcpConfiguration = () => {
-    setDriver(ACP_REGISTRY_DRIVER_KIND);
-    setSelectedAcp(null);
-    setIsManualAcpConfiguration(true);
-    setConfigByDriver((existing) => {
-      const next = { ...existing };
-      delete next[ACP_REGISTRY_DRIVER_KIND];
-      return next;
-    });
-    setIdentityByDriver((existing) =>
-      updateHarnessIdentityDraft(existing, ACP_REGISTRY_DRIVER_KIND, {
-        label: "",
-        instanceIdOverride: null,
-      }),
-    );
-    setHasAttemptedSubmit(false);
-  };
-
-  const handleLocalAcpConfiguration = () => {
-    setDriver(ACP_REGISTRY_DRIVER_KIND);
-    setSelectedAcp(null);
-    setIsManualAcpConfiguration(true);
-    setConfigByDriver((existing) => ({
-      ...existing,
-      [ACP_REGISTRY_DRIVER_KIND]: { source: "local", commandArgs: [] },
-    }));
-    setIdentityByDriver((existing) =>
-      updateHarnessIdentityDraft(existing, ACP_REGISTRY_DRIVER_KIND, {
-        label: gt`Local ACP`,
-        instanceIdOverride: null,
-      }),
-    );
-    setLocalEnvironment([]);
-    setHasAttemptedSubmit(false);
-  };
+  const taken = takenHarnessInstanceIds(settings);
+  const suggestedLabel =
+    choice.kind === "harness"
+      ? defaultNewHarnessName(driver, taken)
+      : choice.kind === "agent"
+        ? choice.agent.name
+        : "";
+  const label = draft.label ?? suggestedLabel;
+  const instanceId = newHarnessInstanceId(
+    {
+      driver,
+      // The suggestion already carries the free number, which the ID would otherwise repeat.
+      label: draft.label ?? (choice.kind === "harness" ? definition.label : suggestedLabel),
+      instanceIdOverride: draft.instanceIdOverride,
+    },
+    taken,
+  );
+  const idProblem = newHarnessInstanceIdProblem(instanceId, taken, m);
+  const shownIdProblem = attempted || draft.instanceIdOverride !== null ? idProblem : null;
+  const nameProblem =
+    idProblem === null
+      ? newHarnessNameProblem({ driver, label }, HarnessInstanceId.make(instanceId), m)
+      : label.trim() === ""
+        ? gt`Enter a name.`
+        : null;
+  const shownNameProblem = attempted ? nameProblem : null;
+  const requiredProblem =
+    choice.kind === "command" || choice.kind === "agentId"
+      ? acpManualProblems({ config: draft.config }).length === 0
+        ? null
+        : choice.kind === "command"
+          ? gt`Enter the command that starts the agent.`
+          : gt`Enter the agent's ID as the ACP Registry lists it, such as ${{ example: "devin" }}.`
+      : null;
 
   // A policy that owns this driver's launch settings also rules out ChatGPT's own runtime.
   const driverLocks = managedInstanceLocks(managedPolicy, driver, m);
+  const choosesCodexAccount =
+    driver === CODEX_DRIVER_KIND &&
+    offerChatGptAccount &&
+    !driverLocks?.configKeys.has("setupMode");
+  const usesChatGpt = choosesCodexAccount && codexAccount === "chatgpt";
 
-  // `signIn` moves on to the new instance's sign-in instead of closing, as Sign in to Codex does.
-  const handleSave = async ({ signIn = false } = {}) => {
-    if (!readEnvironmentScope(environmentId, AuthHarnessesManageScope)) return;
-    if (isSaving || createdInstanceId) return;
-    setHasAttemptedSubmit(true);
-    if (instanceIdError !== null || (isAcpRegistry && acpSelectionError !== null)) return;
-
-    const nextInstance = newHarnessInstance({
-      driver,
-      label,
-      accentColor,
-      instanceIdOverride,
-      config: configByDriver[driver],
-      environment: isLocalAcp ? localEnvironment : [],
-    });
-    const brandedId = HarnessInstanceId.make(instanceId);
-    setIsSaving(true);
-    const result = await persistHarnessInstance({
-      operation: "create",
-      instanceId: brandedId,
-      instance: nextInstance,
-    });
-    if (result._tag === "Failure") {
-      const error = squashAtomCommandFailure(result);
-      setIsSaving(false);
-      toastManager.add({
-        type: "error",
-        title: gt`Could not add harness instance`,
-        description:
-          error instanceof Error
-            ? (thrownErrorMessage(error, m) ?? error.message)
-            : gt`The settings update failed.`,
-      });
-      return;
-    }
-    onCreated?.(brandedId, driver);
-    if (signIn || (isAcpRegistry && !isLocalAcp)) {
-      setCreatedInstanceId(brandedId);
-      setIsSaving(false);
-      setWizardStep(2);
-      return;
-    }
-    toastManager.add({
-      type: "success",
-      title: gt`Harness instance added`,
-      description: gt`${{ harness: driverOption.label }} instance '${{ instanceId }}' was added.`,
-    });
+  const close = () => {
+    closed.current = true;
     onOpenChange(false);
   };
-  const handleIdentityKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.defaultPrevented || e.key !== "Enter" || e.repeat || e.nativeEvent.isComposing) return;
-    if (e.keyCode === 229 || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-    e.preventDefault();
-    if (isAcpRegistry) void handleSave();
-    else navigateToStep(wizardStep + 1);
+
+  const openDetails = (next: Choice) => {
+    // Rendered before focusing: the name field exists only once the step shows.
+    flushSync(() => {
+      setChoice(next);
+      if (choiceKey(next) !== key) {
+        setAdvancedOpen(false);
+        setAttempted(false);
+      }
+      setSaveError(null);
+      setStep(1);
+    });
+    // From the top, so a narrow screen doesn't open past what comes before the name.
+    formRef.current?.scrollIntoView({ block: "start" });
+    nameRef.current?.focus({ preventScroll: true });
+    nameRef.current?.select();
+  };
+
+  const goBack = () => {
+    if (isSaving) return;
+    setStep(0);
+  };
+
+  const handleSave = async () => {
+    if (!readEnvironmentScope(environmentId, AuthHarnessesManageScope)) return;
+    if (isSaving || created) return;
+    if (usesChatGpt) {
+      setAddingChatGptAccount(true);
+      return;
+    }
+    const firstInvalid = () =>
+      formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]') ?? null;
+    const hasProblem = idProblem !== null || nameProblem !== null || requiredProblem !== null;
+    // A harness field keeps text it rejected to itself, so the page is asked for those.
+    if (hasProblem || firstInvalid() !== null) {
+      flushSync(() => {
+        setAttempted(true);
+        if (idProblem !== null || firstInvalid()?.closest("[data-advanced]")) setAdvancedOpen(true);
+      });
+      const requiredInput = formRef.current?.querySelector<HTMLElement>("[data-required] input");
+      const target = nameProblem === null && requiredProblem !== null ? requiredInput : null;
+      (target ?? firstInvalid())?.focus();
+      return;
+    }
+
+    setIsSaving(true);
+    setSaveError(null);
+    const id = HarnessInstanceId.make(instanceId);
+    const name = label.trim();
+    const result = await persistHarnessInstance({
+      operation: "create",
+      instanceId: id,
+      instance: newHarnessInstance({ ...draft, driver, label }),
+    });
+    setIsSaving(false);
+    if (result._tag === "Failure") {
+      const error = squashAtomCommandFailure(result);
+      const message =
+        error instanceof Error
+          ? (thrownErrorMessage(error, m) ?? error.message)
+          : gt`The settings update failed.`;
+      if (closed.current) {
+        toastManager.add({
+          type: "error",
+          title: gt`Could not add ${{ harness: name }}`,
+          description: message,
+        });
+      } else {
+        setSaveError(message);
+      }
+      return;
+    }
+    onCreated?.(id, driver);
+    if (
+      signInAfterAdding &&
+      !closed.current &&
+      (driver === CODEX_DRIVER_KIND || choice.kind === "agent" || choice.kind === "agentId")
+    ) {
+      setCreated({ instanceId: id, name });
+      return;
+    }
+    toastManager.add({ type: "success", title: gt`${{ harness: name }} added` });
+    if (!closed.current) close();
+  };
+
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    void handleSave();
+  };
+  // Fields that save on blur keep Enter to themselves. They have blurred by now, so once their text
+  // is in the draft, Enter submits from them too.
+  const handleFormKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
+    const { target } = event;
+    if (event.key !== "Enter" || !event.defaultPrevented || event.repeat) return;
+    if (!(target instanceof HTMLInputElement) || !event.currentTarget.contains(target)) return;
+    const form = event.currentTarget;
+    flushSync(() => setSaveError(null));
+    form.requestSubmit();
   };
 
   if (addingChatGptAccount) {
@@ -408,371 +495,364 @@ export function AddHarnessInstanceDialog({
       <AddManagedCodexAccountDialog
         environmentId={environmentId}
         onClose={() => onOpenChange(false)}
-        onAccountCreated={(instanceId) => onCreated?.(instanceId, HarnessDriverKind.make("codex"))}
+        onAccountCreated={(id) => onCreated?.(id, CODEX_DRIVER_KIND)}
       />
     );
   }
 
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <WizardPopup size="wide">
-        <WizardHeader
-          title={gt`Add harness`}
-          description={
-            <T>
-              Add an account or configure a harness on <Var>{environmentLabel}</Var>.
-            </T>
-          }
-        >
-          {isAcpRegistry ? (
-            <AddHarnessInstanceWizardSteps
-              currentStep={wizardStep}
-              summaries={wizardStepSummaries}
-              instanceIdError={instanceIdError}
-              steps={isLocalAcp ? LOCAL_ACP_WIZARD_STEPS : ACP_REGISTRY_WIZARD_STEPS}
-              disabled={isSaving || isPreparingRegistryAgent || createdInstanceId !== null}
-              identityStep={1}
-              prerequisite={{ step: 0, error: acpSelectionError }}
-              onNavigation={applyWizardNavigation}
-            />
-          ) : (
-            <AddHarnessInstanceWizardSteps
-              currentStep={wizardStep}
-              summaries={wizardStepSummaries}
-              instanceIdError={instanceIdError}
-              disabled={isSaving || isPreparingRegistryAgent}
-              onNavigation={applyWizardNavigation}
-            />
-          )}
-        </WizardHeader>
+  const choiceName =
+    choice.kind === "harness"
+      ? definition.label
+      : choice.kind === "agent"
+        ? choice.agent.name
+        : choice.kind === "command"
+          ? gt`Local command`
+          : gt`Registry ID`;
+  const managedFields = driverLocks && { keys: driverLocks.configKeys, reason: driverLocks.reason };
+  const setConfig = (config: Record<string, unknown> | undefined) => updateDraft({ config });
 
-        {createdInstanceId ? (
-          <HarnessWizardAuthenticationStep
-            environmentId={environmentId}
-            environmentLabel={environmentLabel}
-            instanceId={createdInstanceId}
-            onFinish={() => onOpenChange(false)}
-          />
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) close();
+      }}
+    >
+      <WizardPopup
+        ref={popupRef}
+        size="wide"
+        initialFocus={(openType) =>
+          openType === "touch"
+            ? popupRef.current
+            : ((showMoreHarnesses
+                ? searchRef.current
+                : popupRef.current?.querySelector<HTMLElement>('[role="radio"][data-checked]')) ??
+              true)
+        }
+      >
+        {created ? (
+          <>
+            <WizardHeader title={gt`Sign in to ${{ harness: created.name }}`} />
+            <HarnessWizardAuthenticationStep
+              environmentId={environmentId}
+              environmentLabel={environmentLabel}
+              instanceId={created.instanceId}
+              onFinish={close}
+            />
+          </>
         ) : (
           <>
-            <WizardPanel className={cn(isAcpRegistry && wizardStep === identityStep && "min-h-72")}>
-              <div className={cn("grid gap-2", wizardStep !== 0 && "hidden")}>
-                <div id="add-instance-driver-label" className="text-sm font-medium text-foreground">
-                  {gt({ context: "wizard step" })`Harness`}
-                </div>
-                <HarnessOptionGrid
-                  options={featuredDriverOptions}
-                  value={driver}
-                  disabled={isPreparingRegistryAgent}
-                  onValueChange={selectDriver}
-                  aria-labelledby="add-instance-driver-label"
-                />
-                <MultipleAccountsNote environmentId={environmentId} driver={driver} />
-                {offerChatGptAccount &&
-                driver === "codex" &&
-                !driverLocks?.configKeys.has("setupMode") ? (
-                  <Button
-                    variant="ghost-muted"
-                    size="xs"
-                    className="w-fit"
-                    onClick={() => setAddingChatGptAccount(true)}
-                  >
-                    <T>Connect a ChatGPT account instead</T>
-                  </Button>
-                ) : null}
-              </div>
+            <WizardHeader
+              title={gt`Add harness`}
+              description={
+                <T>
+                  Add an account or configure a harness on <Var>{environmentLabel}</Var>.
+                </T>
+              }
+            >
+              <WizardSteps
+                steps={[
+                  gt({ context: "wizard step" })`Harness`,
+                  gt({ context: "wizard step" })`Details`,
+                ]}
+                currentStep={step}
+                summaries={[choiceName, null]}
+                showSummaries
+                isStepDisabled={(index) =>
+                  isSaving || isPreparingAgent || (index === 1 && options.length === 0)
+                }
+                onStepChange={(next) => {
+                  if (next === step) return;
+                  if (next === 0) goBack();
+                  else openDetails({ kind: "harness", driver: selectedDriver });
+                }}
+              />
+            </WizardHeader>
 
-              {wizardStep === 0 && (moreDriverOptions.length > 0 || acpRegistryAllowed) ? (
-                <Collapsible open={showMoreHarnesses} onOpenChange={setShowMoreHarnesses}>
-                  <div className="flex pt-2">
-                    <CollapsibleTrigger render={<Button variant="ghost-muted" size="xs" />}>
-                      {showMoreHarnesses ? gt`Show less` : gt`Show more`}
-                      <ChevronDownIcon
-                        aria-hidden
-                        className={cn("transition-transform", showMoreHarnesses && "rotate-180")}
-                      />
-                    </CollapsibleTrigger>
+            <WizardPanel>
+              {step === 0 ? (
+                <div className="grid gap-6">
+                  {options.length > 0 ? (
+                    <HarnessOptionGrid
+                      options={options}
+                      added={addedDrivers}
+                      value={selectedDriver}
+                      disabled={isPreparingAgent}
+                      onValueChange={(value) => setSelectedDriver(HarnessDriverKind.make(value))}
+                    />
+                  ) : null}
+                  {agentsAllowed ? (
+                    <AcpRegistrySearchStep
+                      environmentId={environmentId}
+                      registry={registry}
+                      harnessInstances={settings.harnessInstances}
+                      onPrepared={(agent) => openDetails({ kind: "agent", agent })}
+                      onManualConfiguration={() => openDetails({ kind: "agentId" })}
+                      onLocalConfiguration={() => openDetails({ kind: "command" })}
+                      searchInputRef={searchRef}
+                    />
+                  ) : null}
+                </div>
+              ) : null}
+
+              {/* Stays mounted behind step one, so Back loses nothing, not even unfinished rows. */}
+              <form
+                key={key}
+                id={formId}
+                ref={formRef}
+                noValidate
+                className={cn("grid scroll-mt-5 gap-4", step === 0 && "hidden")}
+                onSubmit={handleSubmit}
+                onKeyDown={handleFormKeyDown}
+              >
+                {choice.kind === "agent" ? (
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p dir="auto" className="truncate text-sm font-medium text-foreground">
+                        {choice.agent.name}
+                      </p>
+                      <p className="mt-0.5 text-xs text-muted-foreground">
+                        <T>
+                          Version <Var>{choice.agent.version}</Var>
+                        </T>
+                      </p>
+                    </div>
+                    <AgentLinks agent={choice.agent} />
                   </div>
-                  {/* WizardPanel already animates its height, so the fold opens without its own. */}
-                  <CollapsiblePanel animate={false}>
-                    <div className="space-y-4 pt-4">
-                      <HarnessOptionGrid
-                        options={moreDriverOptions}
-                        value={driver}
-                        disabled={isPreparingRegistryAgent}
-                        onValueChange={selectDriver}
-                        aria-label={gt`More harnesses`}
-                      />
-                      {!acpRegistryAllowed ? null : (
-                        <div className="flex items-center gap-3 text-xs text-muted-foreground">
-                          <div aria-hidden className="flex-1 border-t border-border/70" />
-                          <span>
-                            <T>Or choose from ACP Registry</T>
-                          </span>
-                          <div aria-hidden className="flex-1 border-t border-border/70" />
-                        </div>
-                      )}
-                      {!acpRegistryAllowed ? null : isAcpRegistry && isManualAcpConfiguration ? (
-                        <div className="grid gap-4">
-                          <div className="flex items-start justify-between gap-3">
-                            <div>
-                              <h3 className="text-sm font-medium text-foreground">
-                                {isLocalAcp ? gt`Local ACP command` : gt`Enter manually`}
-                              </h3>
-                              <p className="mt-0.5 text-xs text-muted-foreground">
-                                {isLocalAcp
-                                  ? gt`Run an installed ACP executable on ${{ environment: environmentLabel }}.`
-                                  : gt`Enter an official registry ID and any local executable or auth override.`}
-                              </p>
-                            </div>
-                            <Button
-                              onClick={() => {
-                                setIsManualAcpConfiguration(false);
-                                setHasAttemptedSubmit(false);
-                              }}
-                              size="xs"
-                              variant="ghost"
+                ) : null}
+                {choosesCodexAccount ? (
+                  <CodexAccountChoice
+                    value={codexAccount}
+                    environmentLabel={environmentLabel}
+                    onChange={setCodexAccount}
+                  />
+                ) : null}
+                <MultipleAccountsNote environmentId={environmentId} driver={driver} />
+
+                {usesChatGpt ? null : (
+                  <>
+                    <SettingsGroup>
+                      <SettingsRow
+                        title={
+                          <label htmlFor="add-harness-label">
+                            {gt({ context: "noun, display name" })`Name`}
+                          </label>
+                        }
+                        status={
+                          shownNameProblem ? (
+                            <span
+                              id="add-harness-label-error"
+                              role="alert"
+                              className="text-destructive"
                             >
-                              <T>Search registry</T>
-                            </Button>
-                          </div>
-                          <SettingsGroup variant="plain">
+                              {shownNameProblem}
+                            </span>
+                          ) : undefined
+                        }
+                        control={
+                          <Input
+                            ref={nameRef}
+                            id="add-harness-label"
+                            aria-describedby={
+                              shownNameProblem ? "add-harness-label-error" : undefined
+                            }
+                            aria-invalid={shownNameProblem !== null}
+                            size="sm"
+                            className="w-full @min-[32rem]/settings-row:w-56"
+                            placeholder={gt`e.g. Work`}
+                            value={label}
+                            onChange={(event) => updateDraft({ label: event.target.value })}
+                          />
+                        }
+                      />
+                      {choice.kind === "command" || choice.kind === "agentId" ? (
+                        // The problem goes under the command, above its arguments.
+                        <div
+                          data-required
+                          className="flex flex-col [&>[data-slot=settings-row]:nth-child(2)]:order-2 [&>[data-slot=settings-row]:nth-child(2)]:border-t [&>[data-slot=settings-row]:nth-child(2)]:border-border/50"
+                        >
+                          <HarnessSettingsForm
+                            definition={choice.kind === "command" ? ACP_COMMAND_FORM : ACP_ID_FORM}
+                            value={draft.config}
+                            idPrefix={`add-harness-${key}`}
+                            onChange={setConfig}
+                            environmentId={environmentId}
+                          />
+                          {attempted && requiredProblem ? (
+                            <p
+                              role="alert"
+                              className="order-1 px-3 pb-3 text-xs text-destructive sm:px-4"
+                            >
+                              {requiredProblem}
+                            </p>
+                          ) : null}
+                        </div>
+                      ) : null}
+                      <SettingsRow
+                        title={gt`Accent color`}
+                        description={gt`Optional marker shown in the picker.`}
+                        control={
+                          <HarnessAccentColorPicker
+                            displayName={label || definition.label}
+                            value={draft.accentColor || undefined}
+                            onCommit={(accentColor) => updateDraft({ accentColor })}
+                            layout="inline"
+                          />
+                        }
+                      />
+                    </SettingsGroup>
+
+                    <Collapsible
+                      data-advanced
+                      open={advancedOpen}
+                      onOpenChange={(next) => setAdvancedOpen(next)}
+                    >
+                      <CollapsibleTrigger
+                        render={<Button size="sm" variant="ghost" className="w-fit" />}
+                      >
+                        <ChevronRightIcon
+                          aria-hidden
+                          className={cn("transition-transform", advancedOpen && "rotate-90")}
+                        />
+                        {gt({ context: "section of optional harness settings" })`Advanced`}
+                      </CollapsibleTrigger>
+                      {/* WizardPanel already animates its height, so the fold opens without its own. */}
+                      <CollapsiblePanel animate={false} keepMounted>
+                        <SettingsGroup className="mt-2">
+                          <SettingsRow
+                            title={
+                              <label htmlFor="add-harness-instance-id">
+                                <T>Instance ID</T>
+                              </label>
+                            }
+                            description={
+                              <span id="add-harness-instance-id-description">
+                                <T>
+                                  How settings files refer to this harness. It can't be changed
+                                  later.
+                                </T>
+                              </span>
+                            }
+                            status={
+                              shownIdProblem ? (
+                                <span
+                                  id="add-harness-instance-id-error"
+                                  role="alert"
+                                  className="text-destructive"
+                                >
+                                  {shownIdProblem}
+                                </span>
+                              ) : undefined
+                            }
+                            control={
+                              <Input
+                                dir="ltr"
+                                id="add-harness-instance-id"
+                                aria-describedby={
+                                  shownIdProblem
+                                    ? "add-harness-instance-id-description add-harness-instance-id-error"
+                                    : "add-harness-instance-id-description"
+                                }
+                                aria-invalid={shownIdProblem !== null}
+                                size="sm"
+                                className="w-full @min-[32rem]/settings-row:w-56"
+                                spellCheck={false}
+                                value={instanceId}
+                                onChange={(event) =>
+                                  updateDraft({ instanceIdOverride: event.target.value })
+                                }
+                              />
+                            }
+                          />
+                          {choice.kind === "harness" &&
+                          deriveHarnessSettingsFields(definition, undefined, m).length > 0 ? (
                             <HarnessSettingsForm
-                              definition={driverOption}
-                              value={configDraft}
-                              idPrefix="add-harness-acpRegistry-manual"
-                              onChange={setConfigDraft}
+                              definition={definition}
+                              value={draft.config}
+                              idPrefix={`add-harness-${key}`}
+                              onChange={setConfig}
+                              managed={managedFields}
                               environmentId={environmentId}
                             />
-                            {isLocalAcp ? (
-                              <HarnessEnvironmentSection
-                                environment={localEnvironment}
-                                onChange={setLocalEnvironment}
-                                secretSources={secretSources}
-                                environmentId={environmentId}
-                              />
-                            ) : null}
-                          </SettingsGroup>
-                          {isAcpRegistry && hasAttemptedSubmit && acpSelectionError ? (
-                            <p role="alert" className="text-2xs text-destructive">
-                              {acpSelectionError}
-                            </p>
                           ) : null}
-                        </div>
-                      ) : (
-                        <>
-                          <AcpRegistrySearchStep
-                            environmentId={environmentId}
-                            registry={registry}
-                            harnessInstances={settings.harnessInstances}
-                            onPrepared={handleAcpPrepared}
-                            onManualConfiguration={handleManualAcpConfiguration}
-                            onLocalConfiguration={handleLocalAcpConfiguration}
-                          />
-                          {isAcpRegistry && hasAttemptedSubmit && acpSelectionError ? (
-                            <p role="alert" className="mt-2 text-2xs text-destructive">
-                              {acpSelectionError}
-                            </p>
+                          {choice.kind === "agentId" ? (
+                            <HarnessSettingsForm
+                              definition={ACP_ID_ADVANCED_FORM}
+                              value={draft.config}
+                              idPrefix={`add-harness-${key}`}
+                              onChange={setConfig}
+                              environmentId={environmentId}
+                            />
                           ) : null}
-                        </>
-                      )}
-                    </div>
-                  </CollapsiblePanel>
-                </Collapsible>
-              ) : null}
-
-              {isAcpRegistry && wizardStep === 1 && selectedAcp ? (
-                <div className="mb-4 flex items-start justify-between gap-3 border-b border-border/70 pb-3">
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-foreground">
-                      {selectedAcp.name}
-                    </p>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
-                      v{selectedAcp.version} · {selectedAcp.distribution}
-                    </p>
-                  </div>
-                  <div className="flex shrink-0 gap-2 text-2xs">
-                    {selectedAcp.website ? (
-                      <a
-                        aria-label={gt`Open documentation for ${{ name: selectedAcp.name }} (${{ id: selectedAcp.id }})`}
-                        className="text-muted-foreground hover:text-foreground"
-                        href={selectedAcp.website}
-                        rel="noreferrer"
-                        target="_blank"
-                      >
-                        <T>Docs</T>
-                      </a>
-                    ) : null}
-                    {selectedAcp.repository ? (
-                      <a
-                        aria-label={gt`Open source for ${{ name: selectedAcp.name }} (${{ id: selectedAcp.id }})`}
-                        className="text-muted-foreground hover:text-foreground"
-                        href={selectedAcp.repository}
-                        rel="noreferrer"
-                        target="_blank"
-                      >
-                        {gt({ context: "link to source code" })`Source`}
-                      </a>
-                    ) : null}
-                  </div>
-                </div>
-              ) : null}
-
-              <SettingsGroup
-                variant="plain"
-                className={cn(wizardStep !== identityStep && "hidden")}
-              >
-                <SettingsRow
-                  title={
-                    <label htmlFor="add-harness-label">
-                      {gt({ context: "noun, display name" })`Label`}
-                    </label>
-                  }
-                  description={
-                    <span id="add-harness-label-description">
-                      <T>Shown in the harness list.</T>
-                    </span>
-                  }
-                  control={
-                    <Input
-                      id="add-harness-label"
-                      aria-describedby="add-harness-label-description"
-                      size="sm"
-                      className="w-full @min-[32rem]/settings-row:w-56"
-                      placeholder={gt`e.g. Work`}
-                      value={label}
-                      onChange={(event) => setIdentityDraft({ label: event.target.value })}
-                      onKeyDown={handleIdentityKeyDown}
-                    />
-                  }
-                />
-                <SettingsRow
-                  title={
-                    <label htmlFor="add-harness-instance-id">
-                      <T>Instance ID</T>
-                    </label>
-                  }
-                  description={
-                    <span id="add-harness-instance-id-description">
-                      <T>Letters, digits, '-', or '_'.</T>
-                    </span>
-                  }
-                  status={
-                    showInstanceIdError ? (
-                      <span
-                        id="add-harness-instance-id-error"
-                        role="alert"
-                        className="text-destructive"
-                      >
-                        {instanceIdError}
-                      </span>
-                    ) : undefined
-                  }
-                  control={
-                    <Input
-                      id="add-harness-instance-id"
-                      aria-describedby={
-                        showInstanceIdError
-                          ? "add-harness-instance-id-description add-harness-instance-id-error"
-                          : "add-harness-instance-id-description"
-                      }
-                      size="sm"
-                      className="w-full @min-[32rem]/settings-row:w-56"
-                      placeholder={`${driver}_work`}
-                      value={instanceId}
-                      onChange={(event) => {
-                        setIdentityDraft({ instanceIdOverride: event.target.value });
-                      }}
-                      onKeyDown={handleIdentityKeyDown}
-                      aria-invalid={showInstanceIdError}
-                    />
-                  }
-                />
-                <SettingsRow
-                  title={gt`Accent color`}
-                  description={gt`Optional marker shown in the picker.`}
-                  control={
-                    <HarnessAccentColorPicker
-                      displayName={label || driverOption.label}
-                      value={accentColor || undefined}
-                      onCommit={(value) => setIdentityDraft({ accentColor: value })}
-                      layout="inline"
-                    />
-                  }
-                />
-              </SettingsGroup>
-
-              {!isAcpRegistry && driverSettingsFields.length > 0 ? (
-                <SettingsGroup variant="plain" className={cn(wizardStep !== 2 && "hidden")}>
-                  <HarnessSettingsForm
-                    definition={driverOption}
-                    value={configDraft}
-                    idPrefix={`add-harness-${driver}`}
-                    onChange={setConfigDraft}
-                    managed={
-                      driverLocks && { keys: driverLocks.configKeys, reason: driverLocks.reason }
-                    }
-                    environmentId={environmentId}
-                  />
-                </SettingsGroup>
-              ) : !isAcpRegistry && wizardStep === 2 ? (
-                <div className="grid gap-2">
-                  <p className="text-sm text-muted-foreground">
-                    <T>This driver has no required configuration. You can add the instance now.</T>
-                  </p>
-                </div>
-              ) : null}
+                          {choice.kind === "command" ? (
+                            <HarnessEnvironmentSection
+                              environment={draft.environment}
+                              onChange={(environment) => updateDraft({ environment })}
+                              secretSources={secretSources}
+                              environmentId={environmentId}
+                            />
+                          ) : null}
+                        </SettingsGroup>
+                      </CollapsiblePanel>
+                    </Collapsible>
+                  </>
+                )}
+              </form>
             </WizardPanel>
 
+            {saveError !== null || !canManageHarnesses ? (
+              <div className="px-6 pt-4">
+                {saveError !== null ? (
+                  <Alert variant="error">
+                    <AlertDescription>{saveError}</AlertDescription>
+                  </Alert>
+                ) : (
+                  <Alert variant="info" role="note">
+                    <AlertDescription>
+                      {gt`This session can view harnesses but can't change their settings.`}
+                    </AlertDescription>
+                  </Alert>
+                )}
+              </div>
+            ) : null}
             <WizardFooter>
               <Button
-                variant={wizardStep === 0 ? "ghost-muted" : "outline"}
                 size="sm"
-                disabled={isSaving || isPreparingRegistryAgent}
-                onClick={() => {
-                  if (wizardStep === 0) {
-                    onOpenChange(false);
-                    return;
-                  }
-                  setWizardStep((step) => Math.max(0, step - 1));
-                }}
+                variant="ghost"
+                disabled={isSaving}
+                onClick={step === 0 ? close : goBack}
               >
-                {wizardStep === 0 ? gt`Cancel` : gt`Back`}
+                {step === 0 ? gt`Cancel` : gt`Back`}
               </Button>
-              {wizardStep === 0 && driver === "codex" ? (
-                <>
-                  <Button variant="outline" size="sm" onClick={() => navigateToStep(1)}>
-                    <T>Configure manually</T>
-                  </Button>
-                  <Button
-                    size="sm"
-                    disabled={isSaving || !canManageHarnesses || instanceIdError !== null}
-                    onClick={() => void handleSave({ signIn: true })}
-                  >
-                    {isSaving ? gt`Adding...` : gt`Sign in to Codex`}
-                  </Button>
-                </>
-              ) : wizardStep < (isAcpRegistry ? 1 : 2) ? (
+              {step === 1 ? (
                 <Button
+                  key="add"
+                  type="submit"
+                  form={formId}
                   size="sm"
-                  disabled={isPreparingRegistryAgent}
-                  onClick={() => navigateToStep(wizardStep + 1)}
+                  disabled={isSaving || !canManageHarnesses}
+                >
+                  {isSaving ? (
+                    <>
+                      <Spinner aria-hidden />
+                      <T>Adding…</T>
+                    </>
+                  ) : usesChatGpt ? (
+                    <T>Continue</T>
+                  ) : (
+                    <T>Add harness</T>
+                  )}
+                </Button>
+              ) : options.length > 0 ? (
+                <Button
+                  key="next"
+                  size="sm"
+                  disabled={isPreparingAgent}
+                  onClick={() => openDetails({ kind: "harness", driver: selectedDriver })}
                 >
                   <T>Next</T>
                 </Button>
-              ) : (
-                <Button
-                  size="sm"
-                  disabled={isSaving || !canManageHarnesses}
-                  onClick={() => void handleSave()}
-                >
-                  {isSaving
-                    ? gt`Adding...`
-                    : isAcpRegistry && !isLocalAcp
-                      ? gt`Continue to sign-in`
-                      : gt`Add instance`}
-                </Button>
-              )}
+              ) : null}
             </WizardFooter>
           </>
         )}

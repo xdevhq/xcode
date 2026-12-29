@@ -10,7 +10,6 @@ import {
 import type { ServerHarness } from "@xcode/contracts";
 import { useGT, useMessages } from "gt-react-native";
 import { useRef, useState } from "react";
-
 import * as Dialog from "../../components/ui/Dialog";
 import { ListActionRow } from "../../components/ui/ListActionRow";
 import { ListRowLayout } from "../../components/ui/ListRowLayout";
@@ -167,30 +166,42 @@ export function HarnessProgramSection({
           megabytes,
           m,
         );
-  if (program === null) return null;
   const signingIn =
     auth.data?.phase === "starting" ||
     auth.data?.phase === "waiting" ||
     auth.data?.phase === "verifying";
   // Without its state, nothing here can be trusted to still apply.
   const disabled = pending || signingIn || auth.error !== null || installation.error !== null;
-  const operationId = program.running?.operationId;
-  const problem = error ?? installation.error ?? program.problem ?? null;
-  const confirmRemoval = () =>
+  const operationId = program?.running?.operationId;
+  const problem = error ?? installation.error ?? program?.problem ?? null;
+  const confirmRemoval = (name: string) =>
     void Dialog.confirm({
-      title: gt`Remove the downloaded ${{ harness: program.name }} runtime from ${{ environment: environment.label }}?`,
+      title: gt`Remove the downloaded ${{ harness: name }} runtime from ${{ environment: environment.label }}?`,
       message: gt`Your sign-in and thread history are kept.`,
       confirmText: gt`Remove`,
       destructive: true,
       onConfirm: () => void run(() => remove(target!)),
     });
+  const hasRows =
+    problem !== null ||
+    program?.status ||
+    program?.running ||
+    program?.action ||
+    program?.canRemove;
+  if (!hasRows) return null;
   return (
-    <SettingsSection title={gt`Runtime`} separated footer={program.notes.join("\n") || undefined}>
-      <ListRowLayout key="status" label={program.name} description={program.status} />
+    <SettingsSection
+      title={gt`Runtime`}
+      separated
+      footer={(program?.notes ?? []).join("\n") || undefined}
+    >
+      {!program?.status ? null : (
+        <ListRowLayout key="status" label={program.name} description={program.status} />
+      )}
       {problem === null ? null : (
         <ProblemRow key="problem" title={gt`Something went wrong`} reason={problem} />
       )}
-      {program.running ? (
+      {program?.running ? (
         <Progress
           key="progress"
           className="px-4 py-3"
@@ -209,7 +220,7 @@ export function HarnessProgramSection({
           }
         />
       ) : null}
-      {program.action ? (
+      {program?.action ? (
         <ListActionRow
           key="install"
           icon="arrow.down.circle"
@@ -218,14 +229,14 @@ export function HarnessProgramSection({
           onPress={() => void run(() => install(target!))}
         />
       ) : null}
-      {program.canRemove ? (
+      {program?.canRemove ? (
         <ListActionRow
           key="remove"
           icon="trash"
           tone="danger"
           label={gt`Remove downloaded runtime`}
           disabled={disabled}
-          onPress={confirmRemoval}
+          onPress={() => confirmRemoval(program.name)}
         />
       ) : null}
     </SettingsSection>

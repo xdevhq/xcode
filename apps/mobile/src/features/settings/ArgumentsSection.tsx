@@ -5,7 +5,6 @@ import {
 } from "@xcode/client-runtime/argument-rows";
 import { useGT } from "gt-react-native";
 import { useState } from "react";
-
 import { ListActionRow } from "../../components/ui/ListActionRow";
 import { ListInputRow } from "../../components/ui/ListInputRow";
 import { SettingsSection } from "./components/SettingsSection";
@@ -21,7 +20,7 @@ export function ArgumentsSection(props: {
   const { rows, managedReason } = props;
   const [addedId, setAddedId] = useState<string | null>(null);
   const locked = props.locked || managedReason !== undefined;
-  const hint = gt`One literal argument per row, in launch order.`;
+  const hint = gt`One per row, in order. Each is passed exactly as written, so leave out quotes.`;
   return (
     <SettingsSection
       title={gt`Arguments`}

@@ -14,6 +14,7 @@ import {
   forgetModelPatch,
   hideAllQuestion,
   hideModelsPatch,
+  mentionModelPatch,
   listHarnessModels,
   moveHarnessModel,
   orderModelsPatch,
@@ -26,7 +27,6 @@ import type { StaticScreenProps } from "@react-navigation/native";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
-
 import { AppText as Text } from "../../components/ui/AppText";
 import * as Dialog from "../../components/ui/Dialog";
 import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
@@ -142,7 +142,7 @@ function HarnessModels(props: {
   if (harness === null) {
     return (
       <ModelsNotice
-        title={gt`This harness instance is no longer available on this device.`}
+        title={gt`This harness is no longer available on this device.`}
         description=""
       />
     );
@@ -168,6 +168,8 @@ function HarnessModels(props: {
           note={harnessModelsNote(locks, driver, environment.label, listing.rows, m)}
           canHide={locks.lists === null}
           canStar={locks.favorites === null}
+          mentioned={lists.mentionedModels}
+          onMention={(slug, enabled) => void write(mentionModelPatch(instanceId, slug, enabled))}
           customModels={supportsCustomModels(driver) ? locks.customModels === null : null}
           onAdd={() => setEditing({ kind: "add" })}
           onEdit={(slug) => {

@@ -1386,12 +1386,13 @@ const SETTINGS_ROWS = [
       msg("Display name"),
       msg("ChatGPT account"),
       msg("ChatGPT usage"),
+      msg("Usage limits"),
       msg("Installation"),
       msg("Launch settings"),
       msg("Config folder"),
       msg("Account folder"),
       msg(
-        "agents cli codex claude cursor grok fx kiro opencode antigravity google sign in sign out install subscription instances authentication api key models configuration binary path config directory codex_home shadow home endpoint arguments environment variables display name accent color custom favorite hidden auto compact native sessions import resume",
+        "agents cli codex claude cursor grok fx kiro opencode antigravity google sign in sign out install subscription instances authentication api key models configuration binary path config directory codex_home shadow home endpoint arguments environment variables display name accent color custom favorite hidden mention @ plan limits mapping auto compact native sessions import resume",
       ),
     ],
   },
@@ -1401,7 +1402,7 @@ const SETTINGS_ROWS = [
     to: "/settings/harnesses",
     searchTerms: [
       msg(
-        "usage sources CLIProxyAPI CLI proxy hub quota subscription limits management key add remove harness pi opencode mapping",
+        "usage sources CLIProxyAPI CLI proxy hub HTTP command program script quota subscription limits management key bearer token add edit remove",
       ),
     ],
     harnessSettingsOnly: true,

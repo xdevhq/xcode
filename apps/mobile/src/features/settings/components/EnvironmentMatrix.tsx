@@ -8,11 +8,11 @@ import {
   type MatrixState,
   matrixState,
   matrixStateLabel,
+  type MatrixAside,
 } from "@xcode/client-runtime/environment-matrix";
 import { type Msg, useMessages } from "gt-react-native";
 import { useState, type ReactNode } from "react";
 import { useWindowDimensions, View } from "react-native";
-
 import { EnvironmentMachineSymbol } from "../../../components/EnvironmentMachineSymbol";
 import { HarnessIcon } from "../../../components/HarnessIcon";
 import { SymbolView } from "../../../components/ui/AppSymbol";
@@ -22,6 +22,8 @@ import { useControlTheme } from "../../../components/ui/useControlTheme";
 import { MOBILE_TYPOGRAPHY } from "../../../lib/typography";
 import { cn } from "../../../lib/cn";
 import { SettingsSection } from "./SettingsSection";
+import type { HarnessNote } from "@xcode/client-runtime/harnesses-matrix";
+import { HarnessStatusDot } from "./HarnessStatusDot";
 
 const NOTE_CLASS_NAMES = {
   danger: "text-danger-foreground",
@@ -30,7 +32,9 @@ const NOTE_CLASS_NAMES = {
 } as const;
 
 export interface MatrixNote {
-  readonly tone: keyof typeof NOTE_CLASS_NAMES;
+  readonly tone?: keyof typeof NOTE_CLASS_NAMES;
+  /** A colored dot before the text, which then says a state the row needs no other word for. */
+  readonly dot?: HarnessNote["dot"];
   readonly text: string;
 }
 
@@ -43,9 +47,8 @@ export function EnvironmentMatrix<Row extends MatrixRow>(props: {
   /** The connected environments; offline ones get no column. */
   readonly environments: ReadonlyArray<MatrixEnvironment>;
   readonly renderIcon: (row: Row) => ReactNode;
-  readonly note: (
-    row: Row,
-  ) => { readonly tone: MatrixNote["tone"]; readonly text: string | Msg } | null;
+  readonly note: (row: Row) => (Omit<MatrixNote, "text"> & { readonly text: string | Msg }) | null;
+  readonly aside?: (row: Row) => MatrixAside | null;
   /** Absent for a list that only shows states. */
   readonly onOpen?: (row: Row) => void;
   readonly title?: string;
@@ -98,14 +101,18 @@ export function EnvironmentMatrix<Row extends MatrixRow>(props: {
               );
             }
             const note = props.note(row);
+            const aside = props.aside?.(row) ?? null;
+            const saysState = note?.dot !== undefined && environments.length === 1;
             const only = props.marks && environments.length === 1 ? environments[0] : undefined;
-            const count = only === undefined ? matrixCount(row, environments) : undefined;
+            const count =
+              only === undefined && !saysState ? matrixCount(row, environments) : undefined;
             return (
               <MatrixListRow
                 key={row.key}
                 leading={props.renderIcon(row)}
                 title={row.name}
-                note={note === null ? null : { tone: note.tone, text: m(note.text) }}
+                aside={aside}
+                note={note === null ? null : { ...note, text: m(note.text) }}
                 oneLine
                 {...(count === undefined ? {} : { value: m(count) })}
                 {...(only === undefined
@@ -117,7 +124,13 @@ export function EnvironmentMatrix<Row extends MatrixRow>(props: {
                         </View>
                       ),
                     })}
-                accessibilityLabel={label}
+                accessibilityLabel={
+                  saysState
+                    ? [row.name, aside?.text, aside?.notice?.text, m(note.text)]
+                        .filter(Boolean)
+                        .join(", ")
+                    : label
+                }
                 chevron={onPress !== undefined}
                 onPress={onPress}
               />
@@ -289,6 +302,7 @@ function LeadingIcon(props: { readonly children: ReactNode }) {
 export function MatrixListRow(props: {
   readonly title: string;
   readonly tone?: "action" | "danger";
+  readonly aside?: MatrixAside | null;
   readonly note?: MatrixNote | null | undefined;
   /** Cuts the title and the note off after one line, where the row's page has them in full. */
   readonly oneLine?: boolean;
@@ -306,7 +320,7 @@ export function MatrixListRow(props: {
   readonly accessibilityLabel?: string;
   readonly onPress?: (() => void) | undefined;
 }) {
-  const { onPress, note, value, action } = props;
+  const { onPress, note, value, action, aside } = props;
   const lines = props.oneLine ? 1 : undefined;
   const ellipsizeMode = props.cutMiddle ? "middle" : "tail";
   const interactive = onPress !== undefined && !props.disabled;
@@ -320,29 +334,54 @@ export function MatrixListRow(props: {
     >
       <LeadingIcon>{props.leading}</LeadingIcon>
       <View className="min-w-0 flex-1 gap-0.5">
-        <Text
-          textRole="body"
-          numberOfLines={lines}
-          ellipsizeMode={ellipsizeMode}
-          className={
-            props.tone === "action"
-              ? "text-primary-text"
-              : props.tone === "danger"
-                ? "text-danger-foreground"
-                : "text-foreground"
-          }
-        >
-          {props.title}
-        </Text>
-        {note ? (
+        <View className="flex-row items-center gap-2">
           <Text
-            textRole="footnote"
+            textRole="body"
             numberOfLines={lines}
             ellipsizeMode={ellipsizeMode}
-            className={NOTE_CLASS_NAMES[note.tone]}
+            className={cn(
+              "shrink",
+              props.tone === "action"
+                ? "text-primary-text"
+                : props.tone === "danger"
+                  ? "text-danger-foreground"
+                  : "text-foreground",
+            )}
           >
-            {note.text}
+            {props.title}
           </Text>
+          {aside ? (
+            <View className="max-w-[45%] shrink-0 flex-row items-center gap-1">
+              <Text textRole="footnote" numberOfLines={1} className="shrink text-foreground-muted">
+                {aside.text}
+              </Text>
+              {aside.notice === null ? null : (
+                <SymbolView
+                  name={aside.notice.isUpdate ? "arrow.up.circle" : "info.circle"}
+                  size={15}
+                  tintColorClassName={
+                    aside.notice.tone === "warning"
+                      ? "accent-warning-foreground"
+                      : "accent-icon-muted"
+                  }
+                  type="monochrome"
+                />
+              )}
+            </View>
+          ) : null}
+        </View>
+        {note ? (
+          <View className="flex-row items-center gap-1">
+            {note.dot === undefined ? null : <HarnessStatusDot tone={note.dot} />}
+            <Text
+              textRole="footnote"
+              numberOfLines={lines}
+              ellipsizeMode={ellipsizeMode}
+              className={cn("shrink", NOTE_CLASS_NAMES[note.tone ?? "muted"])}
+            >
+              {note.text}
+            </Text>
+          </View>
         ) : null}
       </View>
       {value === undefined ? null : (

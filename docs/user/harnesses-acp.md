@@ -6,8 +6,8 @@ X Code negotiates ACP v2 preview when supported and falls back to ACP v1 automat
 
 ## Add an agent
 
-- **From the ACP Registry**: Open **Settings → Harnesses → Add harness → Show more**, search for an agent compatible with your server, click **Add**, and complete sign-in. Registry agents are third-party code—review an agent's source and license before adding it. On mobile, choose **Add harness → ACP Registry**; the agent is downloaded onto each environment you chose when you add it.
-- **Local ACP command**: Under **Show more → Local ACP command**, enter the executable path/name, literal arguments (one per row—no shell expansion; e.g., `dsh` with `--profile` and `acp`), and a display name. On mobile, choose **Add harness → Enter manually** and set **ACP source** to **Local command**.
+- **From the ACP Registry**: Open **Settings → Harnesses → Add harness**, search under **More agents** for an agent compatible with your server, click **Choose**, then **Add harness**. X Code then opens its settings, where you sign in. Registry agents are third-party code—review an agent's source and license before adding it. On mobile, choose **Add harness → ACP Registry**; the agent is downloaded onto each environment you chose when you add it.
+- **Local ACP command**: Choose **Add harness → Set up manually → Run a local command**, then enter the command, its literal arguments (one per row—no shell expansion; e.g., `dsh` with `--profile` and `acp`), and a display name. On mobile, choose **Add harness → Enter manually** and set **Agent source** to **Local command**.
 
 ## Installation and updates
 
@@ -19,7 +19,7 @@ Open the agent's account section in **Settings → Harnesses** and click **Sign 
 
 - **Browser sign-in**: Opens the auth URL on your device while the agent runs on the server.
 - **Terminal sign-in**: Runs in an in-app terminal on the server (or uses a response field on mobile).
-- **API keys**: Add required variables in the instance's **Environment** settings.
+- **API keys**: Add required variables in the instance's **Environment variables**.
 
 Credentials stay in the agent's own store; changing a shared login stops running threads for that agent on the server while keeping history.
 
@@ -27,7 +27,7 @@ Credentials stay in the agent's own store; changing a shared login stops running
 
 - **Models & options**: Reported automatically by the agent in the model picker. Add unlisted model IDs under **Custom models**.
 - **Commands & skills**: Agent slash commands appear under **Harness** in `/`; `$`-prefixed commands appear in the `$` skill menu.
-- **Native sessions**: When supported by the agent, expand its harness card, choose a project, and select **List sessions** to import existing sessions into X Code threads. On mobile, open the agent in **Settings → Harnesses** and tap **Native sessions**.
+- **Native sessions**: When supported by the agent, select it in **Settings → Harnesses**, choose a project, and select **List sessions** to import existing sessions into X Code threads. On mobile, open the agent in **Settings → Harnesses** and tap **Native sessions**.
 - **Text generation**: Select an ACP model in **Settings → Threads → Text generation model** to generate titles, commit messages, and PR descriptions.
 
 ## Permissions and terminals

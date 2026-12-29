@@ -1,6 +1,5 @@
 import type { EnvironmentConnectionPhase } from "@xcode/client-runtime/connection";
 import type { ReactNode } from "react";
-
 import { cn } from "~/lib/utils";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 
@@ -16,10 +15,6 @@ export function connectionPhaseDotClassName(phase: EnvironmentConnectionPhase): 
     default:
       return "bg-muted-foreground/40";
   }
-}
-
-export function connectionPhasePingClassName(phase: EnvironmentConnectionPhase): string | null {
-  return phase === "connecting" || phase === "reconnecting" ? "bg-warning/60 duration-2000" : null;
 }
 
 type ConnectionStatusDotProps = {

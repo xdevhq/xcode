@@ -16,8 +16,8 @@ export const OmpSettings = makeHarnessSettingsSchema(
       .check(Schema.isPattern(/^[^\u0000\r\n]+$/))
       .pipe(
         Schema.annotateKey({
-          title: "Binary path",
-          description: "Path to the source-bearing OMP executable.",
+          title: "Command",
+          description: "Program to run. OMP needs its source-bearing build.",
           harnessSettingsForm: { placeholder: "omp", clearWhenEmpty: "omit" },
         }),
       ),
@@ -25,7 +25,7 @@ export const OmpSettings = makeHarnessSettingsSchema(
       Schema.withDecodingDefault(Effect.succeed("")),
       Schema.annotateKey({
         title: "Launch arguments",
-        description: "Native profile, config, provider and model options for guarded OMP sessions.",
+        description: "Profile, config, provider and model options for omp.",
         harnessSettingsForm: { clearWhenEmpty: "omit" },
       }),
     ),

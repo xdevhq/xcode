@@ -22,7 +22,6 @@ import type { ServerHarness } from "@xcode/contracts";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useGT, useMessages } from "gt-react-native";
 import { useRef, useState } from "react";
-
 import * as Dialog from "../../components/ui/Dialog";
 import { serverEnvironment } from "../../state/server";
 import { environmentSession, readEnvironmentScope } from "../../state/session";
@@ -122,7 +121,7 @@ export function useHarnessInstanceEditor(
   /** For a control without a place of its own for an error. */
   async function saveNow(next: HarnessInstanceConfig) {
     const { saved, error } = await save(next);
-    if (error !== null) Dialog.alert(gt`Could not update harness instance`, error);
+    if (error !== null) Dialog.alert(gt`Could not save harness settings`, error);
     return saved;
   }
 
@@ -146,9 +145,7 @@ export function useHarnessInstanceEditor(
         const error = harnessInstanceFailureText(result, m);
         if (error !== null) {
           Dialog.alert(
-            row.isDefault
-              ? gt`Could not reset harness instance`
-              : gt`Could not delete harness instance`,
+            row.isDefault ? gt`Could not reset harness` : gt`Could not remove harness`,
             error,
           );
         }
@@ -162,7 +159,8 @@ export function useHarnessInstanceEditor(
       const cleanup = await uninstallAgent({ environmentId, input: { agentId } });
       if (cleanup._tag === "Failure") {
         const error = harnessInstanceFailureText(cleanup, m);
-        if (error !== null) Dialog.alert(gt`Harness deleted, but managed files remain`, error);
+        if (error !== null)
+          Dialog.alert(gt`Harness removed, but its installed files remain`, error);
       }
       return true;
     }, false);

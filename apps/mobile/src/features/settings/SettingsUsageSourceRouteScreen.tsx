@@ -3,6 +3,8 @@ import {
   matrixState,
   matrixStateLabel,
   sortMatrixEnvironments,
+  followMatrixRow,
+  matrixPage,
 } from "@xcode/client-runtime/environment-matrix";
 import type { HarnessesEnvironment } from "@xcode/client-runtime/harnesses-matrix";
 import {
@@ -10,12 +12,15 @@ import {
   removeUsageSource,
   usageSourceKindLabel,
   usageSourceLock,
+  setUsageSourceEnabled,
+  usageSourceError,
+  type UsageSourceRow,
+  usageSourceSwitchTargets,
 } from "@xcode/client-runtime/usage-sources";
 import { type StaticScreenProps, useNavigation } from "@react-navigation/native";
 import { useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-
 import { EnvironmentMachineSymbol } from "../../components/EnvironmentMachineSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import * as Dialog from "../../components/ui/Dialog";
@@ -28,8 +33,10 @@ import { SettingsScreen } from "./components/SettingsScreen";
 import { SettingsSection } from "./components/SettingsSection";
 import { useHarnessAccounts } from "./harnesses";
 import { updateUsageSources } from "./usageSources";
+import { ScopedSettingSwitch } from "./components/ScopedSettingSwitch";
+import { UsageSourceSheet } from "./UsageSourcesSection";
 
-/** One usage source: what it is, where it is read, and removing it there. */
+/** One usage source: its settings, where it is read, and removing it there. */
 export function SettingsUsageSourceRouteScreen({
   route,
 }: StaticScreenProps<{ readonly sourceKey: string }>) {
@@ -39,28 +46,27 @@ export function SettingsUsageSourceRouteScreen({
   const insets = useSafeAreaInsets();
   const showReason = useReasonAlert();
   const { environments, online } = useHarnessAccounts();
-  const row = buildUsageSourceRows(environments).find(({ key }) => key === route.params.sourceKey);
-  // Keeps the title while the page slides away after Remove.
-  const [name, setName] = useState(row?.name);
-  if (row !== undefined && row.name !== name) setName(row.name);
+  const [page, setPage] = useState(() => matrixPage(route.params.sourceKey));
+  const { row, page: shown } = followMatrixRow(buildUsageSourceRows(environments), page);
+  if (shown !== page) setPage(shown);
+  // Held here, so a dropped connection keeps the open sheet and what was typed in it.
+  const [editing, setEditing] = useState<UsageSourceRow | null>(null);
   const [removing, setRemoving] = useState(false);
-  const lockOf = (environment: HarnessesEnvironment) => {
-    const cell = row?.cells.find((entry) => entry.environment === environment);
-    return cell === undefined ? null : usageSourceLock(environment, cell.id);
-  };
-  const removable = (row?.cells ?? []).filter(
+  const cellOn = (environment: HarnessesEnvironment) =>
+    row?.cells.find((entry) => entry.environment === environment);
+  const editable = (row?.cells ?? []).filter(
     ({ environment, id }) => usageSourceLock(environment, id) === null,
   );
   const remove = () => {
-    const last = removable.length === row?.cells.length;
+    const last = editable.length === row?.cells.length;
     void Dialog.confirm({
-      title: gt`Remove ${{ label: name ?? "" }}?`,
-      message: gt`The saved connection and its credentials are removed from ${{ environments: removable.map(({ environment }) => environment.label).join(", ") }}.`,
+      title: gt`Remove ${{ label: page.name }}?`,
+      message: gt`The saved connection and its credentials are removed from ${{ environments: editable.map(({ environment }) => environment.label).join(", ") }}.`,
       confirmText: gt`Remove`,
       destructive: true,
       onConfirm: () => {
         setRemoving(true);
-        void removeUsageSource(removable, updateUsageSources).then((outcome) => {
+        void removeUsageSource(editable, updateUsageSources).then((outcome) => {
           setRemoving(false);
           const failure = environmentWriteFailure(outcome, m);
           if (failure !== null) Dialog.alert(failure.title, failure.message);
@@ -70,7 +76,7 @@ export function SettingsUsageSourceRouteScreen({
     });
   };
   return (
-    <SettingsScreen title={name ?? gt`Usage source`}>
+    <SettingsScreen title={page.name || gt`Usage source`}>
       <ScreenScrollView
         contentInsetAdjustmentBehavior="automatic"
         className="flex-1"
@@ -85,19 +91,30 @@ export function SettingsUsageSourceRouteScreen({
           </Text>
         ) : (
           <>
-            <SettingsSection>
+            <SettingsSection separated>
+              <ScopedSettingSwitch
+                label={gt`Enabled`}
+                targets={usageSourceSwitchTargets(row)}
+                write={(environment, on) =>
+                  setUsageSourceEnabled(row, environment, on, updateUsageSources)
+                }
+              />
               <ListRow
                 label={usageSourceKindLabel(row.kind, m)}
                 description={row.target}
                 oneLine
                 onPress={() =>
-                  showReason(row.kind === "command" ? gt`Program` : gt`URL`, row.target)
+                  editable.length > 0
+                    ? setEditing(row)
+                    : showReason(row.kind === "command" ? gt`Program` : gt`URL`, row.target)
                 }
               />
             </SettingsSection>
             <SettingsSection separated title={gt`Environments`}>
               {sortMatrixEnvironments(row, environments).map((environment) => {
-                const lock = lockOf(environment);
+                const cell = cellOn(environment);
+                const lock = cell === undefined ? null : usageSourceLock(environment, cell.id);
+                const error = cell === undefined ? undefined : usageSourceError(cell);
                 return (
                   <MatrixListRow
                     key={environment.environmentId}
@@ -109,15 +126,28 @@ export function SettingsUsageSourceRouteScreen({
                       />
                     }
                     title={environment.label}
-                    note={lock === null ? null : { tone: "muted", text: m(lock) }}
+                    note={
+                      error !== undefined
+                        ? { tone: "danger", text: error }
+                        : lock === null
+                          ? null
+                          : { tone: "muted", text: m(lock) }
+                    }
                     oneLine
-                    value={m(matrixStateLabel(matrixState(row, environment)))}
+                    value={
+                      error === undefined
+                        ? m(matrixStateLabel(matrixState(row, environment)))
+                        : undefined
+                    }
                     dimmed={!environment.online}
+                    onPress={
+                      error === undefined ? undefined : () => showReason(environment.label, error)
+                    }
                   />
                 );
               })}
             </SettingsSection>
-            {removable.length === 0 ? null : (
+            {editable.length === 0 ? null : (
               <SettingsSection>
                 <ListActionRow
                   icon="trash"
@@ -131,6 +161,13 @@ export function SettingsUsageSourceRouteScreen({
           </>
         )}
       </ScreenScrollView>
+      {editing !== null ? (
+        <UsageSourceSheet
+          environments={environments}
+          editing={editing}
+          onClose={() => setEditing(null)}
+        />
+      ) : null}
     </SettingsScreen>
   );
 }

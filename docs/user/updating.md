@@ -32,7 +32,7 @@ Each server checks npm/Homebrew/pnpm using its own local registry and proxy sett
 
 ## Update harnesses
 
-Open **Settings → Harnesses** and click **Update now** on individual harnesses or **Update all** across connected environments. Running chats keep using their current CLI until they end; new sessions and model catalogs refresh automatically. (Harness update checks in **Settings → Maintenance** must be enabled to fetch model catalog updates.)
+Open **Settings → Harnesses** and click **Update now** on a harness or **Update all** across connected environments. Running chats keep using their current CLI until they end; new sessions and model catalogs refresh automatically. (Harness update checks in **Settings → Maintenance** must be enabled to fetch model catalog updates.)
 
 Turn on **Automatically update harness CLIs** (**Automatic updates** on mobile) in **Settings → Harnesses → Advanced** to install compatible updates per environment when no agent is working or waiting for your approval. A new release is installed once it has been out for a day, and a failed update is retried once a day later (requires harness update checks).
 

@@ -77,4 +77,4 @@ Yes, all three (desktop app and CLI). Note: there is no standalone `xcode-cli` b
 
 ## Why is my harness not showing up?
 
-Usually the harness CLI is not installed, not signed in, or not on the `PATH` of the **server machine** (especially with version managers). Authenticate on the server machine first (e.g. `codex login` or `claude auth login`) and set **Binary path** in **Settings → Harnesses** if needed.
+Usually the harness CLI is not installed, not signed in, or not on the `PATH` of the **server machine** (especially with version managers). Authenticate on the server machine first (e.g. `codex login` or `claude auth login`) and set **Command** in **Settings → Harnesses** if needed.

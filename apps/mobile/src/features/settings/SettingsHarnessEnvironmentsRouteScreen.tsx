@@ -12,7 +12,6 @@ import { type StaticScreenProps, useNavigation } from "@react-navigation/native"
 import { useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-
 import { EnvironmentMachineSymbol } from "../../components/EnvironmentMachineSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
@@ -21,6 +20,7 @@ import { SettingsScreen } from "./components/SettingsScreen";
 import { SettingsSection } from "./components/SettingsSection";
 import { useHarnessAccounts } from "./harnesses";
 import { pushSettingsPage } from "./settings-navigation";
+import { installedHarnessVersion } from "@xcode/client-runtime/harness-status";
 
 /** One harness account on several environments: how it is doing on each, and its settings there. */
 export function SettingsHarnessEnvironmentsRouteScreen({
@@ -76,6 +76,7 @@ function AccountEnvironments(props: {
         const { environmentId } = environment;
         const cell = row.cells.find((entry) => entry.environment.environmentId === environmentId);
         const state = harnessEnvironmentState(row, environment);
+        const value = state === null ? installedHarnessVersion(cell?.harness) : m(state);
         return (
           <MatrixListRow
             key={environmentId}
@@ -88,7 +89,7 @@ function AccountEnvironments(props: {
             }
             title={environment.label}
             note={cell === undefined ? null : harnessCellNote(cell, m)}
-            {...(state === null ? {} : { value: m(state) })}
+            {...(value == null ? {} : { value })}
             dimmed={!environment.online}
             chevron={cell !== undefined}
             onPress={

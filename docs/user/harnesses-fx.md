@@ -9,7 +9,7 @@ Run [fx](https://fx.sh) in X Code using the fx login and backends configured on 
    curl -fsSL https://fx.sh/setup.sh | bash
    ```
 2. Run `fx login` on that machine.
-3. Enable **fx** in **Settings → Harnesses** and refresh (set **Binary path** if `fx` isn't on `PATH`).
+3. Enable **fx** in **Settings → Harnesses** and refresh (set **Command** if `fx` isn't on `PATH`).
 
 All fx instances on a machine share that machine's fx login.
 

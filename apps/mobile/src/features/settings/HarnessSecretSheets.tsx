@@ -22,7 +22,6 @@ import { isSecretReference } from "@xcode/contracts";
 import { useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
 import { Keyboard } from "react-native";
-
 import { ListActionRow } from "../../components/ui/ListActionRow";
 import { ListChoiceRow } from "../../components/ui/ListChoiceRow";
 import { ListInputRow } from "../../components/ui/ListInputRow";
@@ -305,8 +304,8 @@ export function HarnessVariableSections(props: {
         problem={problem}
         footer={
           original?.valueRedacted
-            ? gt`Sensitive values are stored separately and never returned to the app. Enter a new value to rename a saved one or make it plain text.`
-            : gt`Sensitive values are stored separately and never returned to the app.`
+            ? gt`To rename a saved secret or make it plain text, enter its value again.`
+            : undefined
         }
       >
         <ListInputRow

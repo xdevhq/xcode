@@ -1,33 +1,37 @@
 import { thrownErrorMessage } from "@xcode/client-runtime/errors";
-
 import {
   isAtomCommandInterrupted,
   settlePromise,
   squashAtomCommandFailure,
   type AtomCommandResult,
 } from "@xcode/client-runtime/state/runtime";
-import {
-  ANTIGRAVITY_AUTH_METHODS,
-  type AntigravityAuthMethod,
-  type EnvironmentId,
-  type HarnessInstanceId,
-  type ServerHarness,
-} from "@xcode/contracts";
+import type { EnvironmentId, HarnessInstanceId, ServerHarness } from "@xcode/contracts";
 import { T, useGT, useMessages } from "gt-react";
-import { useRef, useState } from "react";
-import { Trash2Icon } from "lucide-react";
-
+import { useRef, useState, Fragment, type ReactNode } from "react";
 import { ensureLocalApi } from "../../localApi";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { Button } from "../ui/button";
 import { SettingsRow } from "./settingsLayout";
-import { HarnessAuthenticationSection } from "./HarnessAuthenticationSection";
-import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import {
+  HarnessAuthenticationSection,
+  type SignInKeyChoice,
+  SignInStatus,
+} from "./HarnessAuthenticationSection";
 import { textDirection } from "~/textDirection";
 import { useFormattingLocale } from "~/i18n/I18nProvider";
-import { harnessRuntimeState, vendorInstallerNote } from "@xcode/client-runtime/harness-install";
+import {
+  harnessRuntimeState,
+  vendorInstallerNote,
+  isHarnessInstallActive,
+} from "@xcode/client-runtime/harness-install";
+import { isHarnessSignInActive } from "@xcode/client-runtime/harness-sign-in";
+import { isHarnessCheckPending } from "@xcode/client-runtime/state/harness-instance-display";
+import { harnessVersionState } from "@xcode/client-runtime/harness-update";
+import { useFinishedToast } from "../../hooks/useFinishedToast";
+import { Spinner } from "../ui/spinner";
+import { toastManager } from "../ui/toast";
 
 interface HarnessSetupSectionProps {
   readonly environmentId: EnvironmentId;
@@ -35,144 +39,281 @@ interface HarnessSetupSectionProps {
   readonly instanceId: HarnessInstanceId;
   readonly harness: ServerHarness | undefined;
   readonly binaryPath?: string | undefined;
-  readonly authMethod?: AntigravityAuthMethod | undefined;
   readonly enabled: boolean;
   readonly readOnly: boolean;
-  readonly onEnable: () => void;
   // The name the user sees, such as "Antigravity" or "Claude Code".
   readonly displayName: string;
   // Antigravity can also download a runtime X Code manages, next to a CLI on PATH.
   readonly managedRuntime?: boolean;
 }
 
-export function readAntigravityAuthMethod(config: unknown): AntigravityAuthMethod {
-  const value =
-    config !== null && typeof config === "object" && "authMethod" in config
-      ? config.authMethod
-      : undefined;
-  return (
-    ANTIGRAVITY_AUTH_METHODS.find((method) => method.value === value)?.value ?? "oauth-personal"
-  );
-}
-
-/** Install and sign-in for a provider that reports it can install itself, as Antigravity does. */
-export function HarnessSetupSection(props: HarnessSetupSectionProps) {
+/**
+ * Install and sign-in for a harness that reports it can install itself, as Antigravity does. Rows
+ * for a `SettingsSection`.
+ */
+export function HarnessSetupSection(
+  props: HarnessSetupSectionProps & {
+    readonly signInKey?: SignInKeyChoice | undefined;
+    /** Shown in place of the account while a key is used instead. */
+    readonly keyRow?: ReactNode;
+  },
+) {
   const gt = useGT();
   const name = props.displayName;
-  return (
-    <section
-      aria-label={gt`${{ name }} setup`}
-      className="@container/setup divide-y divide-border/50 text-xs [&_[data-slot=settings-row]]:rounded-none"
-    >
+  const canSetUp = !props.readOnly && props.harness?.setup !== undefined;
+  const installPhase = useEnvironmentQuery(
+    canSetUp
+      ? serverEnvironment.harnessInstallState({
+          environmentId: props.environmentId,
+          input: { instanceId: props.instanceId },
+        })
+      : null,
+    useMessages(),
+  ).data?.phase;
+  if (props.readOnly) {
+    return (
+      <SettingsRow title={gt`Setup unavailable`} description={gt`Harness setup is read-only.`} />
+    );
+  }
+  if (props.harness?.setup === undefined) {
+    return (
       <SettingsRow
-        className="@max-lg/setup:[&>div:first-child]:flex @max-lg/setup:[&>div:first-child]:items-stretch @max-lg/setup:[&>div:first-child]:gap-3"
-        title={gt`Environment`}
-        description={gt`Device that runs this harness.`}
-        control={
-          <div className="flex min-w-0 flex-col gap-2 sm:items-end">
-            <span
-              className="text-muted-foreground [overflow-wrap:anywhere]"
-              dir={textDirection(props.environmentLabel)}
-            >
-              {props.environmentLabel}
-            </span>
-            {!props.enabled && !props.readOnly ? (
-              <Button size="sm" variant="outline" onClick={props.onEnable}>
-                {gt`Enable ${{ name }}`}
-              </Button>
-            ) : null}
-          </div>
-        }
+        title={gt`Update required`}
+        description={gt`Update this environment to manage ${{ name }}.`}
       />
-      {props.readOnly ? (
-        <SettingsRow title={gt`Setup unavailable`} description={gt`Harness setup is read-only.`} />
-      ) : props.harness?.setup === undefined ? (
-        <SettingsRow
-          title={gt`Update required`}
-          description={gt`Update this environment to manage ${{ name }}.`}
-        />
-      ) : (
-        <HarnessSetupActions
-          key={`${props.environmentId}:${props.instanceId}`}
+    );
+  }
+  return (
+    <Fragment key={`${props.environmentId}:${props.instanceId}`}>
+      <HarnessInstallationRow {...props} harness={props.harness} />
+      {props.keyRow ?? (
+        <HarnessAuthenticationSection
           environmentId={props.environmentId}
           environmentLabel={props.environmentLabel}
           instanceId={props.instanceId}
           harness={props.harness}
-          binaryPath={props.binaryPath}
-          authMethod={props.authMethod ?? "oauth-personal"}
-          enabled={props.enabled}
-          name={name}
-          managedRuntime={props.managedRuntime ?? false}
+          readOnly={false}
+          justInstalled={installPhase === "succeeded"}
+          signInKey={props.signInKey}
         />
       )}
-    </section>
+    </Fragment>
   );
 }
 
-function HarnessSetupActions({
+/** The program a harness runs, and what X Code can do about it. */
+function useHarnessRuntime({
   environmentId,
-  environmentLabel,
   instanceId,
   harness,
   enabled,
+  readOnly,
   binaryPath,
-  name,
-  managedRuntime,
-}: Pick<
-  HarnessSetupSectionProps,
-  "environmentId" | "environmentLabel" | "instanceId" | "enabled" | "binaryPath"
-> & {
-  readonly harness: ServerHarness;
-  readonly authMethod: AntigravityAuthMethod;
-  readonly name: string;
-  readonly managedRuntime: boolean;
-}) {
+  displayName: name,
+  managedRuntime = false,
+}: Omit<HarnessSetupSectionProps, "environmentLabel">) {
   const m = useMessages();
-  const gt = useGT();
   const megabytes = new Intl.NumberFormat(useFormattingLocale(), {
     minimumFractionDigits: 1,
     maximumFractionDigits: 1,
   });
   const target = { environmentId, input: { instanceId } };
-  const authQuery = useEnvironmentQuery(serverEnvironment.harnessAuthState(target), useMessages());
-  const installQuery = useEnvironmentQuery(
-    serverEnvironment.harnessInstallState(target),
-    useMessages(),
+  const canSetUp = !readOnly && harness?.setup !== undefined;
+  const auth = useEnvironmentQuery(
+    canSetUp ? serverEnvironment.harnessAuthState(target) : null,
+    m,
+  ).data;
+  const query = useEnvironmentQuery(
+    canSetUp ? serverEnvironment.harnessInstallState(target) : null,
+    m,
   );
-  const auth = authQuery.data;
-  const installation = installQuery.data;
-  const commandOptions = { reportFailure: false, reportDefect: false };
-  const startInstall = useAtomCommand(serverEnvironment.startHarnessInstall, commandOptions);
-  const cancelInstall = useAtomCommand(serverEnvironment.cancelHarnessInstall, commandOptions);
-  const removeInstall = useAtomCommand(serverEnvironment.removeHarnessInstallation, commandOptions);
-  const [pendingLabel, setPendingLabel] = useState<string | null>(null);
-  const pendingRef = useRef(false);
-  const [error, setError] = useState<string | null>(null);
-  const authActive =
-    auth?.phase === "starting" || auth?.phase === "waiting" || auth?.phase === "verifying";
-  const usesCustomBinary = Boolean(binaryPath?.trim());
+  if (!canSetUp) return null;
+  const installation = query.data;
+  const customBinary = Boolean(binaryPath?.trim());
   const runtime = harnessRuntimeState(
     harness,
     installation,
-    { name, enabled, customBinary: usesCustomBinary, managedRuntime },
+    { name, enabled, customBinary, managedRuntime },
     megabytes,
     m,
   );
-  const installerNote =
-    runtime.install === null ? null : vendorInstallerNote(harness, installation);
-  const queryError = authQuery.error ?? installQuery.error;
-  const actionsDisabled = pendingLabel !== null || queryError !== null;
+  // A harness that is off isn't checked, so only what X Code downloaded itself is known. The
+  // page's header offers version updates.
+  const offer =
+    runtime.install !== null &&
+    installation !== null &&
+    (enabled || runtime.installed) &&
+    !(
+      runtime.install.isUpdate &&
+      harnessVersionState(harness, { enabled, dispatching: false }, m).run !== null
+    )
+      ? runtime.install
+      : null;
+  return {
+    query,
+    installation,
+    customBinary,
+    runtime,
+    offer,
+    /** Replacing a program that works is no next step, so it waits in the harness's menu. */
+    offerIsOptional: offer !== null && runtime.installed && !offer.isUpdate && !runtime.failed,
+    locked: query.error !== null || isHarnessSignInActive(auth),
+  };
+}
+
+export interface HarnessMenuAction {
+  readonly label: string;
+  readonly destructive?: boolean;
+  readonly disabled: boolean;
+  readonly run: () => void;
+}
+
+/** What can be done to a program that already works, for the harness's own menu. */
+export function useHarnessProgramActions(
+  props: HarnessSetupSectionProps,
+): ReadonlyArray<HarnessMenuAction> {
+  const m = useMessages();
+  const gt = useGT();
+  const { environmentId, environmentLabel, instanceId, displayName: name } = props;
+  const target = { environmentId, input: { instanceId } };
+  const options = { reportFailure: false, reportDefect: false };
+  const startInstall = useAtomCommand(serverEnvironment.startHarnessInstall, options);
+  const removeInstall = useAtomCommand(serverEnvironment.removeHarnessInstallation, options);
+  const [pending, setPending] = useState(false);
+  const program = useHarnessRuntime(props);
+  if (program === null) return [];
+
+  async function run<A, E>(request: () => Promise<AtomCommandResult<A, E>>, failed: string) {
+    setPending(true);
+    const settled = await settlePromise(request);
+    setPending(false);
+    if (settled._tag === "Success" && settled.value._tag === "Success") return true;
+    if (settled._tag === "Success" && isAtomCommandInterrupted(settled.value)) return false;
+    const failure =
+      settled._tag === "Success" && settled.value._tag === "Failure"
+        ? squashAtomCommandFailure(settled.value)
+        : undefined;
+    toastManager.add({
+      type: "error",
+      title: failed,
+      description: thrownErrorMessage(failure, m) ?? gt`Harness setup failed. Try again.`,
+    });
+    return false;
+  }
+
+  const disabled = pending || program.locked;
+  return [
+    ...(program.offer !== null && program.offerIsOptional
+      ? [
+          {
+            label: program.offer.label,
+            disabled,
+            // The page shows the install once it runs.
+            run: () => void run(() => startInstall(target), gt`Could not install ${{ name }}`),
+          },
+        ]
+      : []),
+    ...(program.runtime.canRemove
+      ? [
+          {
+            label: gt`Remove downloaded runtime`,
+            destructive: true,
+            disabled,
+            run: () =>
+              void (async () => {
+                const confirmed = await ensureLocalApi().dialogs.confirm(
+                  gt`Remove the downloaded Antigravity runtime from ${{ environment: environmentLabel }}? Google sign-in and thread history are kept.`,
+                  { variant: "destructive" },
+                );
+                if (
+                  confirmed &&
+                  (await run(
+                    () => removeInstall(target),
+                    gt`Could not remove the downloaded runtime`,
+                  ))
+                ) {
+                  toastManager.add({
+                    type: "success",
+                    title: gt`Removed the downloaded runtime`,
+                  });
+                }
+              })(),
+          },
+        ]
+      : []),
+  ];
+}
+
+type InstallAction = "install" | "cancel";
+
+/** The harness's program, only while it is missing, on its way, outdated or broken. */
+function HarnessInstallationRow(
+  props: HarnessSetupSectionProps & { readonly harness: ServerHarness },
+) {
+  const { environmentId, instanceId, harness, enabled, displayName: name } = props;
+  const m = useMessages();
+  const gt = useGT();
+  const target = { environmentId, input: { instanceId } };
+  const commandOptions = { reportFailure: false, reportDefect: false };
+  const startInstall = useAtomCommand(serverEnvironment.startHarnessInstall, commandOptions);
+  const cancelInstall = useAtomCommand(serverEnvironment.cancelHarnessInstall, commandOptions);
+  const [pending, setPending] = useState<InstallAction | null>(null);
+  const pendingRef = useRef(false);
+  const [error, setError] = useState<string | null>(null);
+  const program = useHarnessRuntime(props);
+  const installation = program?.installation;
+  useFinishedToast(
+    {
+      running: isHarnessInstallActive(installation),
+      succeeded: installation?.phase === "succeeded",
+    },
+    gt`Installed ${{ name }}`,
+  );
+  if (program === null) return null;
+  const { query: installQuery, runtime } = program;
+  const offer = program.offerIsOptional ? null : program.offer;
+  const failure = runtime.failed ? runtime.message : null;
+  const problem = error ?? installQuery.error ?? failure;
+  if (
+    // The account row says when a check is still running.
+    (runtime.installed || !enabled || isHarnessCheckPending(harness)) &&
+    runtime.running === null &&
+    offer === null &&
+    problem === null
+  ) {
+    return null;
+  }
+
+  const installerNote = offer === null ? null : vendorInstallerNote(harness, program.installation);
+  const note =
+    runtime.running !== null || !enabled || runtime.installed
+      ? null
+      : program.customBinary
+        ? gt`Check the command below.`
+        : harness.setup?.canInstall !== true
+          ? gt`X Code can't install it here. Install it yourself or set its command below.`
+          : installerNote === null
+            ? null
+            : m(installerNote);
+  const message =
+    failure === null && runtime.message !== runtime.status && runtime.message !== note
+      ? runtime.message
+      : null;
+  const hasControl =
+    installQuery.error !== null || Boolean(runtime.running?.operationId) || offer !== null;
+  const disabled = pending !== null || program.locked;
+
   async function runCommand<A, E>(
-    label: string,
+    action: InstallAction,
     request: () => Promise<AtomCommandResult<A, E>>,
   ): Promise<boolean> {
     if (pendingRef.current) return false;
     pendingRef.current = true;
-    setPendingLabel(label);
+    setPending(action);
     setError(null);
     const settled = await settlePromise(request);
     pendingRef.current = false;
-    setPendingLabel(null);
+    setPending(null);
     if (settled._tag === "Failure") {
       setError(gt`Harness setup failed. Try again.`);
       return false;
@@ -192,155 +333,100 @@ function HarnessSetupActions({
     return true;
   }
 
-  async function removeRuntime() {
-    const confirmed = await ensureLocalApi().dialogs.confirm(
-      gt`Remove the downloaded Antigravity runtime from ${{ environment: environmentLabel }}? Google sign-in and thread history are kept.`,
-    );
-    if (confirmed) {
-      await runCommand(gt`Removing runtime`, () => removeInstall(target));
-    }
-  }
+  const install = () => void runCommand("install", () => startInstall(target));
 
   return (
-    <div className="divide-y divide-border/50">
-      {/* Keep the live region first so sibling divider rules do not add a divider after the last visible
-       * row. */}
-      <p className="sr-only" role="status">
-        {pendingLabel ? `${pendingLabel}.` : null}
-      </p>
-      <SettingsRow
-        title={gt`Runtime`}
-        className="@max-lg/setup:[&>div:first-child]:flex @max-lg/setup:[&>div:first-child]:items-stretch @max-lg/setup:[&>div:first-child]:gap-3"
-        description={gt`Install and manage ${{ name }}.`}
-        status={
-          <div className="space-y-2">
-            {installerNote === null ? null : (
-              <p dir={textDirection(m(installerNote))} className="text-muted-foreground">
-                {m(installerNote)}
-              </p>
-            )}
-            {usesCustomBinary ? (
-              <p className="text-muted-foreground">
-                <T>Uses the custom binary path below. Installation keeps that path.</T>
-              </p>
+    <SettingsRow
+      title={gt`Installation`}
+      description={
+        <SignInStatus busy={runtime.running !== null}>
+          <span className="tabular-nums">{runtime.status}</span>
+        </SignInStatus>
+      }
+      status={
+        runtime.running?.percent != null || note || message || problem ? (
+          <div className="space-y-1">
+            {runtime.running?.percent != null ? (
+              <DownloadProgress
+                label={gt`${{ name }} download`}
+                percent={runtime.running.percent}
+              />
             ) : null}
-            {!runtime.installed && !harness.setup?.canInstall && !usesCustomBinary ? (
-              <p className="text-muted-foreground">
-                <T>
-                  Automatic installation unavailable. Set a binary path or use another environment.
-                </T>
+            {note ? <p dir={textDirection(note)}>{note}</p> : null}
+            {message ? <p className="[overflow-wrap:anywhere]">{message}</p> : null}
+            {problem ? (
+              <p role="alert" className="text-destructive [overflow-wrap:anywhere]">
+                {problem}
               </p>
             ) : null}
           </div>
-        }
-        control={
-          <div className="flex w-full min-w-0 flex-col gap-2 @min-[32rem]/settings-row:w-56 @min-[32rem]/settings-row:text-right">
-            <p role="status" className="min-h-4 text-muted-foreground tabular-nums">
-              {runtime.status}
-            </p>
-            <div className="h-1">
-              {installation?.phase === "downloading" &&
-              installation.totalBytes !== null &&
-              installation.totalBytes > 0 ? (
-                <progress
-                  aria-label={gt`${{ name }} download`}
-                  // Forced-colors mode repaints the track and fill as Canvas, and
-                  // appearance:auto cannot bring the native widget back: the
-                  // preflight border reset marks every <progress> as author-styled,
-                  // so Chromium keeps its fallback paint. Use system colors instead.
-                  className="block h-1 w-full appearance-none overflow-hidden rounded-full bg-muted forced-colors:border [&::-moz-progress-bar]:rounded-full [&::-moz-progress-bar]:bg-primary forced-colors:[&::-moz-progress-bar]:bg-[Highlight] [&::-webkit-progress-bar]:rounded-full [&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:rounded-full [&::-webkit-progress-value]:bg-primary forced-colors:[&::-webkit-progress-value]:bg-[Highlight]"
-                  value={installation.downloadedBytes}
-                  max={installation.totalBytes}
-                />
-              ) : null}
-            </div>
-            {runtime.message && runtime.message !== runtime.status ? (
-              <p className="text-muted-foreground [overflow-wrap:anywhere]">{runtime.message}</p>
+        ) : undefined
+      }
+      control={
+        hasControl ? (
+          <>
+            {installQuery.error ? (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={installQuery.isPending}
+                onClick={installQuery.refresh}
+              >
+                {installQuery.isPending ? <Spinner aria-hidden /> : null}
+                <T>Retry</T>
+              </Button>
+            ) : runtime.running?.operationId ? (
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-label={gt`Cancel installation`}
+                disabled={pending !== null}
+                onClick={() => {
+                  const operationId = runtime.running?.operationId;
+                  if (!operationId) return;
+                  void runCommand("cancel", () =>
+                    cancelInstall({ environmentId, input: { instanceId, operationId } }),
+                  );
+                }}
+              >
+                {pending === "cancel" ? <Spinner aria-hidden /> : null}
+                <T>Cancel</T>
+              </Button>
+            ) : offer ? (
+              <Button
+                size="sm"
+                variant={runtime.installed ? "outline" : "default"}
+                disabled={disabled}
+                onClick={install}
+              >
+                {pending === "install" ? <Spinner aria-hidden /> : null}
+                {offer.label}
+              </Button>
             ) : null}
-            <div className="grid min-h-7 grid-cols-[1.75rem_minmax(0,1fr)] gap-2">
-              <div className="col-start-2 row-start-1 grid">
-                {runtime.running?.operationId ? (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={actionsDisabled}
-                    onClick={() => {
-                      const operationId = runtime.running?.operationId;
-                      if (!operationId) return;
-                      void runCommand(gt`Cancelling installation`, () =>
-                        cancelInstall({ environmentId, input: { instanceId, operationId } }),
-                      );
-                    }}
-                  >
-                    <T>Cancel installation</T>
-                  </Button>
-                ) : runtime.install ? (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={actionsDisabled || authActive}
-                    onClick={() =>
-                      void runCommand(gt`Starting installation`, () => startInstall(target))
-                    }
-                  >
-                    {runtime.install.label}
-                  </Button>
-                ) : null}
-              </div>
-              {runtime.canRemove ? (
-                <SharedTooltipTrigger
-                  render={
-                    <Button
-                      size="icon-sm"
-                      variant="ghost"
-                      className="col-start-1 row-start-1"
-                      aria-label={gt`Remove downloaded runtime`}
-                      disabled={actionsDisabled || authActive}
-                      onClick={() => void removeRuntime()}
-                    />
-                  }
-                  label={
-                    <>
-                      <T>Remove downloaded runtime</T>
-                    </>
-                  }
-                >
-                  <Trash2Icon className="size-3.5" />
-                </SharedTooltipTrigger>
-              ) : null}
-            </div>
-          </div>
-        }
-      />
+          </>
+        ) : undefined
+      }
+    />
+  );
+}
 
-      <HarnessAuthenticationSection
-        environmentId={environmentId}
-        environmentLabel={environmentLabel}
-        instanceId={instanceId}
-        harness={harness}
-        readOnly={false}
-      />
-
-      {error || queryError ? (
-        <div className="grid gap-2 px-3 py-3 sm:px-4">
-          <p role="alert" className="text-destructive [overflow-wrap:anywhere]">
-            {error ?? queryError}
-          </p>
-          {queryError ? (
-            <Button
-              size="sm"
-              variant="outline"
-              className="w-fit"
-              onClick={() => {
-                authQuery.refresh();
-                installQuery.refresh();
-              }}
-            >
-              <T>Retry setup status</T>
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
-    </div>
+export function DownloadProgress({
+  label,
+  percent,
+}: {
+  readonly label: string;
+  readonly percent: number;
+}) {
+  return (
+    <progress
+      aria-label={label}
+      // Forced-colors mode repaints the track and fill as Canvas, and
+      // appearance:auto cannot bring the native widget back: the
+      // preflight border reset marks every <progress> as author-styled,
+      // so Chromium keeps its fallback paint. Use system colors instead.
+      className="block h-1 w-full max-w-80 appearance-none overflow-hidden rounded-full bg-muted forced-colors:border [&::-moz-progress-bar]:rounded-full [&::-moz-progress-bar]:bg-primary forced-colors:[&::-moz-progress-bar]:bg-[Highlight] [&::-webkit-progress-bar]:rounded-full [&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:rounded-full [&::-webkit-progress-value]:bg-primary forced-colors:[&::-webkit-progress-value]:bg-[Highlight]"
+      value={percent}
+      max={100}
+    />
   );
 }

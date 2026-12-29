@@ -1,8 +1,8 @@
 import { EnvironmentId, HarnessDriverKind, type AcpRegistrySearchAgent } from "@xcode/contracts";
 import { userEvent } from "vite-plus/test/browser";
 import { describe, expect, it, vi } from "vite-plus/test";
-
 import { act, render } from "../../../test/render";
+import { AddHarnessInstanceDialog } from "./AddHarnessInstanceDialog";
 
 const actions = vi.hoisted(() => ({
   toast: vi.fn(),
@@ -86,8 +86,6 @@ vi.mock(import("./HarnessWizardAuthenticationStep"), async (original) => ({
   ),
 }));
 
-import { AddHarnessInstanceDialog } from "./AddHarnessInstanceDialog";
-
 const remoteEnvironmentId = EnvironmentId.make("remote-device");
 
 function deferred<T>() {
@@ -123,6 +121,12 @@ async function type(selector: string, value: string) {
   await userEvent.fill(input(selector), value);
   await act(async () => input(selector).blur());
 }
+const choose = (harness: string) =>
+  act(async () =>
+    [...document.querySelectorAll<HTMLElement>('[role="radio"]')]
+      .find((tile) => tile.textContent?.startsWith(harness))!
+      .click(),
+  );
 const signInStep = () => document.querySelector('[aria-label="Sign-in step"]');
 
 function setup() {
@@ -141,19 +145,58 @@ describe("AddHarnessInstanceDialog environment routing", () => {
       harnessInstances: { codex_2: { driver: "codex", enabled: false } },
     });
     await using _screen = await render(dialog());
-    await click("Configure manually");
+    await choose("Codex");
     await click("Next");
-    await click("Add instance");
+    await click("Add harness");
     expect(settingsHooks.mutate).toHaveBeenCalledWith({
       operation: "create",
       instanceId: "codex_3",
       instance: {
         driver: "codex",
         enabled: true,
-        displayName: "Codex",
+        displayName: "Codex 3",
         config: { setupMode: "existing" },
       },
     });
+  });
+
+  // regression: #2813 the wizard advanced past an invalid instance id
+  it("opens Advanced on an invalid ID, then keeps a failed save open with its reason", async () => {
+    setup();
+    settingsHooks.mutate.mockResolvedValueOnce({ _tag: "Failure" });
+    await using _screen = await render(dialog());
+    await choose("Claude");
+    await click("Next");
+    await click("Advanced");
+    await type("#add-harness-instance-id", "1 bad id");
+    await click("Advanced");
+    await click("Add harness");
+    expect(settingsHooks.mutate).not.toHaveBeenCalled();
+    expect(button("Advanced").getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(input("#add-harness-instance-id"));
+
+    await type("#add-harness-instance-id", "claude_work");
+    await userEvent.fill(input("#add-harness-claudeAgent-binaryPath"), "/opt/claude");
+    await userEvent.keyboard("{Enter}");
+    await vi.waitFor(() =>
+      expect(document.body.textContent).toContain("The settings update failed."),
+    );
+    expect(settingsHooks.mutate).toHaveBeenCalledWith({
+      operation: "create",
+      instanceId: "claude_work",
+      instance: {
+        driver: "claudeAgent",
+        enabled: true,
+        displayName: "Claude 2",
+        config: { binaryPath: "/opt/claude" },
+      },
+    });
+    expect(actions.onOpenChange).not.toHaveBeenCalled();
+    expect(actions.toast).not.toHaveBeenCalled();
+
+    await click("Back");
+    await click("Next");
+    expect(input("#add-harness-instance-id").value).toBe("claude_work");
   });
 
   it("awaits an atomic create before closing and retains prepared ACP metadata", async () => {
@@ -161,11 +204,10 @@ describe("AddHarnessInstanceDialog environment routing", () => {
     const mutation = deferred<{ readonly _tag: "Success"; readonly value: unknown }>();
     settingsHooks.mutate.mockReturnValueOnce(mutation.promise);
     await using _screen = await render(dialog());
-    await click("Show more");
     await click("Use Kilo Code");
 
-    expect(document.body.textContent).toContain("v4.2.0 · binary");
-    await click("Continue to sign-in");
+    expect(document.body.textContent).toContain("Version 4.2.0");
+    await click("Add harness");
     expect(settingsHooks.mutate).toHaveBeenCalledWith({
       operation: "create",
       instanceId: "acpRegistry_kilo_code",
@@ -193,18 +235,19 @@ describe("AddHarnessInstanceDialog environment routing", () => {
   it("creates a local command in the selected environment without a sign-in step", async () => {
     setup();
     await using _screen = await render(dialog());
-    await click("Show more");
     await click("Use local command");
-    await click("Next");
-    expect(document.body.textContent).toContain("Executable is required.");
+    await type("#add-harness-label", "Deepseek Harness");
+    await click("Add harness");
+    expect(document.body.textContent).toContain("Enter the command that starts the agent.");
     expect(settingsHooks.mutate).not.toHaveBeenCalled();
 
-    await type("#add-harness-acpRegistry-manual-commandPath", "dsh");
+    await type("#add-harness-command-commandPath", "dsh");
     const commandArgs = ["--profile", "acp", " literal $(value) ; ", ""];
     for (const [index, argument] of commandArgs.entries()) {
       await click("Add argument");
       if (argument) await type(`input[aria-label="Argument ${index + 1}"]`, argument);
     }
+    await click("Advanced");
     await click("Add variable");
     await type('input[aria-label="Environment variable name 1"]', "DSH_PROFILE");
     await act(async () =>
@@ -215,9 +258,7 @@ describe("AddHarnessInstanceDialog environment routing", () => {
         .click(),
     );
     await type('input[aria-label="Environment variable value 1"]', "work");
-    await click("Next");
-    await type("#add-harness-label", "Deepseek Harness");
-    await click("Add instance");
+    await click("Add harness");
 
     expect(settingsHooks.useMutation).toHaveBeenCalledWith(remoteEnvironmentId);
     expect(settingsHooks.mutate).toHaveBeenCalledWith({
@@ -234,6 +275,10 @@ describe("AddHarnessInstanceDialog environment routing", () => {
       },
     });
     expect(actions.onOpenChange).toHaveBeenCalledWith(false);
+    expect(actions.toast).toHaveBeenCalledWith({
+      type: "success",
+      title: "Deepseek Harness added",
+    });
     expect(signInStep()).toBeNull();
   });
 });

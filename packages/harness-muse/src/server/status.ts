@@ -7,7 +7,6 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as ChildProcess from "effect/process/ChildProcess";
-
 import { createMuseSdkHost, makeMuseEnvironment } from "./sdk.ts";
 import { parseMuseVersion } from "./maintenance.ts";
 import {
@@ -109,7 +108,7 @@ export const checkMuseHarnessStatus = Effect.fn("checkMuseHarnessStatus")(functi
       auth: { status: "unknown" },
       message: missing
         ? "Muse Code CLI (`muse`) was not found. Install Muse Code and run `muse login` on this X Code server host."
-        : "Failed to execute Muse Code CLI. Check its binary path on this X Code server host.",
+        : "Could not start Muse Code CLI. Check Settings → Harnesses → Muse Code → Command.",
     });
   }
   if (Option.isNone(versionResult.success)) {

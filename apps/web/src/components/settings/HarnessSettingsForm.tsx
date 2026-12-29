@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { isSecretReference, type EnvironmentId } from "@xcode/contracts";
 import { T, useGT, useMessages } from "gt-react";
-import { XIcon } from "lucide-react";
+import { XIcon, ExternalLinkIcon } from "lucide-react";
 import { Button, InlineButton } from "../ui/button";
 import { DraftInput } from "../ui/draft-input";
 import { SecretInput } from "./SecretInput";
@@ -25,6 +25,40 @@ import {
   toCommandArgumentRows,
 } from "@xcode/client-runtime/harness-settings-form";
 import { ArgumentRows } from "./ArgumentRows";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { SaveMark, type SaveResult, useSaveFeedback } from "./SaveFeedback";
+
+/** For a single control in a settings row: a path, address or key needs the room. */
+export const WIDE_SETTINGS_CONTROL_CLASSNAME =
+  "w-full min-w-0 @min-[32rem]/settings-row:w-[min(24rem,50cqw)]";
+
+/** Empties one field. */
+export function ClearFieldButton({
+  field,
+  onClick,
+}: {
+  readonly field: string;
+  readonly onClick: () => void;
+}) {
+  const gt = useGT();
+  const label = gt`Clear ${{ field }}`;
+  return (
+    <SharedTooltipTrigger
+      render={
+        <Button
+          type="button"
+          size="icon-sm"
+          variant="ghost-muted"
+          onClick={onClick}
+          aria-label={label}
+        >
+          <XIcon className="size-3.5" />
+        </Button>
+      }
+      label={label}
+    />
+  );
+}
 
 function HarnessCommandArguments({
   value,
@@ -40,13 +74,18 @@ function HarnessCommandArguments({
   );
   if (draft !== storedDraft) setDraft(draft);
   const rows = draft.rows;
+  const save = useSaveFeedback();
+  const unsaved = !commandArgumentsEqual(
+    rows.map((row) => row.value),
+    args,
+  );
 
   const updateArguments = (nextRows: ReadonlyArray<ArgumentRow>) => {
     const next = nextRows.map((row) => row.value);
     setDraft({ rows: nextRows, seen: draft.seen, lastPublished: next });
     const config =
       value !== null && typeof value === "object" ? { ...(value as Record<string, unknown>) } : {};
-    onChange({ ...config, commandArgs: next });
+    save.track(onChange({ ...config, commandArgs: next }));
   };
 
   return (
@@ -58,7 +97,15 @@ function HarnessCommandArguments({
     >
       {({ title, description, addButton, list }) => (
         <SettingsRow
-          title={title}
+          title={
+            <>
+              {title}
+              <SaveMark
+                status={save.status === "failed" && !unsaved ? "idle" : save.status}
+                onRetry={() => updateArguments(rows)}
+              />
+            </>
+          }
           description={description}
           managed={managedReason}
           control={addButton}
@@ -74,11 +121,14 @@ interface HarnessSettingsFormProps {
   readonly definition: SettingsFormDefinition;
   readonly value: unknown;
   readonly idPrefix: string;
-  readonly onChange: (nextConfig: Record<string, unknown> | undefined) => void;
+  /** Returning whether the change was saved shows it beside the field. */
+  readonly onChange: (nextConfig: Record<string, unknown> | undefined) => SaveResult;
   /** Config keys an administrator's policy pins, shown inert with the reason. */
   readonly managed?: { readonly keys: ReadonlySet<string>; readonly reason: string } | undefined;
   /** Where the secret providers offered for `SettingsSecretValue` fields are configured. */
   readonly environmentId?: EnvironmentId | undefined;
+  /** Only the fields that decide how it signs in, or only the others. All without it. */
+  readonly part?: "signIn" | "launch" | undefined;
 }
 
 function SecretSettingsControl({
@@ -96,7 +146,6 @@ function SecretSettingsControl({
   readonly environmentId: EnvironmentId;
   readonly onChange: HarnessSettingsFormProps["onChange"];
 }) {
-  const gt = useGT();
   const sources = useSecretSources(environmentId);
   const saved =
     value !== null && typeof value === "object"
@@ -105,7 +154,7 @@ function SecretSettingsControl({
   const reference = isSecretReference(saved) ? saved : undefined;
   const configured = reference !== undefined || (typeof saved === "string" && saved.length > 0);
   return (
-    <div className="flex w-full min-w-0 items-start gap-2 @min-[32rem]/settings-row:w-80">
+    <div className={`flex items-start gap-2 ${WIDE_SETTINGS_CONTROL_CLASSNAME}`}>
       <SecretSourceInput
         id={inputId}
         aria-describedby={descriptionId}
@@ -122,15 +171,10 @@ function SecretSettingsControl({
         }
       />
       {configured ? (
-        <Button
-          type="button"
-          size="icon-sm"
-          variant="ghost-destructive"
+        <ClearFieldButton
+          field={field.label}
           onClick={() => onChange(nextHarnessConfigWithFieldValue(value, field, ""))}
-          aria-label={gt`Clear ${{ field: field.label }}`}
-        >
-          <XIcon className="size-3.5" />
-        </Button>
+        />
       ) : null}
     </div>
   );
@@ -180,28 +224,26 @@ function HarnessSettingsSelect({
 function HarnessSettingsTextInput({
   field,
   value,
+  invalid,
   inputId,
   descriptionId,
-  onChange,
+  onCommit,
 }: {
   readonly field: HarnessSettingsFieldModel;
-  readonly value: unknown;
+  readonly value: string;
+  readonly invalid: boolean;
   readonly inputId: string;
   readonly descriptionId: string | undefined;
-  readonly onChange: HarnessSettingsFormProps["onChange"];
+  readonly onCommit: (next: string) => void;
 }) {
-  const persisted = readHarnessConfigString(value, field.key);
-  const [rejectedState, setRejectedState] = useState<{
-    readonly persisted: string;
-    readonly value: string;
-  } | null>(null);
-  const rejected =
-    rejectedState !== null && rejectedState.persisted === persisted ? rejectedState.value : null;
-  if (rejectedState !== null && rejected === null) {
-    setRejectedState(null);
-  }
   return (
-    <div className="flex w-full min-w-0 flex-col gap-1 @min-[32rem]/settings-row:w-56">
+    <div
+      className={`flex flex-col gap-1 ${
+        field.short
+          ? "w-full min-w-0 @min-[32rem]/settings-row:w-56"
+          : WIDE_SETTINGS_CONTROL_CLASSNAME
+      }`}
+    >
       <DraftInput
         dir="ltr"
         id={inputId}
@@ -210,21 +252,13 @@ function HarnessSettingsTextInput({
         className="w-full max-w-full"
         type={field.control === "password" ? "password" : undefined}
         autoComplete={field.control === "password" ? "off" : undefined}
-        value={rejected ?? persisted}
+        value={value}
         placeholder={field.placeholder}
-        onCommit={(next) => {
-          const clears = field.clearWhenEmpty === "omit" && next.trim().length === 0;
-          if (!clears && field.accepts?.(next) === false) {
-            setRejectedState({ persisted, value: next });
-            return;
-          }
-          setRejectedState(null);
-          onChange(nextHarnessConfigWithFieldValue(value, field, next));
-        }}
-        aria-invalid={rejected !== null || undefined}
+        onCommit={onCommit}
+        aria-invalid={invalid || undefined}
         spellCheck={false}
       />
-      {rejected !== null ? (
+      {invalid ? (
         <p role="alert" className="text-2xs text-destructive">
           <T>Enter a valid value. It was not saved.</T>
         </p>
@@ -250,8 +284,30 @@ function HarnessSettingsFieldRow({
   managedReason,
   environmentId,
 }: HarnessSettingsFieldRowProps) {
-  const gt = useGT();
   const inputId = `${idPrefix}-${field.key}`;
+  const save = useSaveFeedback();
+  const change = (next: Record<string, unknown> | undefined) => save.track(onChange(next));
+  const persisted = readHarnessConfigString(value, field.key);
+  // Typed text the saved config does not have yet. It stays in the field until the config moves on.
+  const [storedAttempt, setAttempt] = useState<{
+    readonly persisted: string;
+    readonly text: string;
+    readonly invalid: boolean;
+  } | null>(null);
+  const attempt = storedAttempt?.persisted === persisted ? storedAttempt : null;
+  if (storedAttempt !== null && attempt === null) setAttempt(null);
+  const shownText =
+    attempt !== null && (attempt.invalid || save.status !== "idle") ? attempt.text : persisted;
+  const commitText = (text: string) => {
+    const clears = field.clearWhenEmpty === "omit" && text.trim().length === 0;
+    const invalid = !clears && field.accepts?.(text) === false;
+    setAttempt({ persisted, text, invalid });
+    if (invalid) save.track();
+    else change(nextHarnessConfigWithFieldValue(value, field, text));
+  };
+  const failedText = save.status === "failed" ? attempt?.text : undefined;
+  const isText = field.control === "text" && !field.secret;
+
   const descriptionContent =
     field.description || field.descriptionLink ? (
       <>
@@ -265,6 +321,7 @@ function HarnessSettingsFieldRow({
               }
             >
               {field.descriptionLink.label}
+              <ExternalLinkIcon aria-hidden className="size-3" />
             </InlineButton>
           </>
         ) : null}
@@ -272,14 +329,13 @@ function HarnessSettingsFieldRow({
     ) : null;
 
   const descriptionId = descriptionContent ? `${inputId}-description` : undefined;
-  const secretConfigured =
-    field.secret === true && readHarnessConfigString(value, field.key).length > 0;
+  const secretConfigured = field.secret === true && persisted.length > 0;
   const control =
     field.control === "switch" ? (
       <Switch
         checked={readHarnessConfigBoolean(value, field.key, field.defaultBooleanValue)}
         onCheckedChange={(checked) =>
-          onChange(nextHarnessConfigWithFieldValue(value, field, Boolean(checked)))
+          change(nextHarnessConfigWithFieldValue(value, field, Boolean(checked)))
         }
         aria-label={field.label}
         aria-describedby={descriptionId}
@@ -291,7 +347,7 @@ function HarnessSettingsFieldRow({
         inputId={inputId}
         size="sm"
         className="w-full max-w-full @min-[32rem]/settings-row:w-56"
-        onChange={onChange}
+        onChange={change}
       />
     ) : field.control === "textarea" ? (
       <Textarea
@@ -301,7 +357,7 @@ function HarnessSettingsFieldRow({
         className="w-full max-w-full @min-[32rem]/settings-row:w-[min(24rem,50cqw)]"
         value={readHarnessConfigString(value, field.key)}
         onChange={(event) =>
-          onChange(nextHarnessConfigWithFieldValue(value, field, event.target.value))
+          change(nextHarnessConfigWithFieldValue(value, field, event.target.value))
         }
         placeholder={field.placeholder}
         spellCheck={false}
@@ -313,10 +369,10 @@ function HarnessSettingsFieldRow({
         inputId={inputId}
         descriptionId={descriptionId}
         environmentId={environmentId}
-        onChange={onChange}
+        onChange={change}
       />
     ) : field.secret ? (
-      <div className="flex w-full min-w-0 items-center gap-2 @min-[32rem]/settings-row:w-56">
+      <div className={`flex items-center gap-2 ${WIDE_SETTINGS_CONTROL_CLASSNAME}`}>
         <SecretInput
           id={inputId}
           aria-describedby={descriptionId}
@@ -324,34 +380,41 @@ function HarnessSettingsFieldRow({
           className="min-w-0 flex-1"
           configured={secretConfigured}
           value=""
-          onCommit={(next) => onChange(nextHarnessConfigWithFieldValue(value, field, next))}
+          onCommit={(next) => change(nextHarnessConfigWithFieldValue(value, field, next))}
         />
         {secretConfigured ? (
-          <Button
-            type="button"
-            size="icon-sm"
-            variant="ghost-destructive"
-            onClick={() => onChange(nextHarnessConfigWithFieldValue(value, field, ""))}
-            aria-label={gt`Clear ${{ field: field.label }}`}
-          >
-            <XIcon className="size-3.5" />
-          </Button>
+          <ClearFieldButton
+            field={field.label}
+            onClick={() => change(nextHarnessConfigWithFieldValue(value, field, ""))}
+          />
         ) : null}
       </div>
     ) : (
       <HarnessSettingsTextInput
         field={field}
-        value={value}
+        value={shownText}
+        invalid={attempt?.invalid === true}
         inputId={inputId}
         descriptionId={descriptionId}
-        onChange={onChange}
+        onCommit={commitText}
       />
     );
 
   return (
     <SettingsRow
       title={
-        field.control === "switch" ? field.label : <label htmlFor={inputId}>{field.label}</label>
+        <>
+          {field.control === "switch" ? (
+            field.label
+          ) : (
+            <label htmlFor={inputId}>{field.label}</label>
+          )}
+          <SaveMark
+            // Another client's write replaced the text that was not saved.
+            status={isText && save.status === "failed" && attempt === null ? "idle" : save.status}
+            onRetry={failedText === undefined ? undefined : () => commitText(failedText)}
+          />
+        </>
       }
       description={
         descriptionContent ? <span id={descriptionId}>{descriptionContent}</span> : undefined
@@ -369,11 +432,16 @@ export function HarnessSettingsForm({
   onChange,
   managed,
   environmentId,
+  part,
 }: HarnessSettingsFormProps) {
   const resolve = useMessages();
-  const fields = deriveHarnessSettingsFields(definition, value ?? {}, resolve);
+  const fields = deriveHarnessSettingsFields(definition, value ?? {}, resolve).filter(
+    (field) => part === undefined || (field.signIn === true) === (part === "signIn"),
+  );
   const isLocalAcp =
-    definition.driverKind === "acpRegistry" && readHarnessConfigString(value, "source") === "local";
+    part !== "signIn" &&
+    definition.driverKind === "acpRegistry" &&
+    readHarnessConfigString(value, "source") === "local";
 
   if (fields.length === 0) {
     return null;

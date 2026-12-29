@@ -7,12 +7,7 @@ import {
 } from "@xcode/contracts";
 import { useEnvironmentScope, readEnvironmentScope } from "../../state/session";
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
-import { connectionStatusTitle } from "@xcode/client-runtime/connection";
-import {
-  errorDisplayMessage,
-  safeErrorLogAttributes,
-  thrownErrorMessage,
-} from "@xcode/client-runtime/errors";
+import { errorDisplayMessage, thrownErrorMessage } from "@xcode/client-runtime/errors";
 import {
   isAtomCommandInterrupted,
   settlePromise,
@@ -30,7 +25,11 @@ import {
   resolveEnvironmentMachineKind,
   resolveHarnessInstanceEnabled,
 } from "@xcode/contracts";
-import type { UnifiedSettings } from "@xcode/contracts/settings";
+import type {
+  UnifiedSettings,
+  ServerSettings,
+  ServerSettingsPatch,
+} from "@xcode/contracts/settings";
 import {
   getBackgroundActivityPresetSettings,
   resolveServerBackgroundActivitySettings,
@@ -38,27 +37,22 @@ import {
 import * as Arr from "effect/Array";
 import * as Duration from "effect/Duration";
 import * as Result from "effect/Result";
-import { PlusIcon } from "lucide-react";
-import { useContext, useRef, useState, type ReactNode } from "react";
-import { getMessages, msg, plural, T, useGT, useMessages, Var } from "gt-react";
-import { type MessageResolver } from "../../i18n/messages";
-import { isDesktopLocalConnectionTarget } from "../../connection/desktopLocal";
+import { PlusIcon, InfoIcon } from "lucide-react";
+import { useContext, useRef, useState, type ReactNode, type ComponentProps } from "react";
+import { getMessages, plural, T, useGT, useMessages, Var } from "gt-react";
 import {
   useEnvironmentSettings,
   usePersistEnvironmentHarnessInstanceMutation,
   useUpdateEnvironmentSettings,
   useUpdateEnvironmentModelPreferences,
-  useToggleEnvironmentModelFavorite,
 } from "../../hooks/useSettings";
+import { usageLimitChoice } from "@xcode/client-runtime/usage-sources";
+import { UsageLimitChoiceRow } from "./UsageLimitChoiceRow";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { ensureLocalApi } from "../../localApi";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { cn } from "../../lib/utils";
-import {
-  useEnvironments,
-  usePrimaryEnvironmentId,
-  type EnvironmentPresentation,
-} from "../../state/environments";
+import { useEnvironments, type EnvironmentPresentation } from "../../state/environments";
 import {
   EMPTY_SERVER_HARNESSES,
   latestHarnessCheckedAt,
@@ -71,11 +65,6 @@ import { useEnvironmentSessionState } from "../../state/session";
 import { useProjects } from "../../state/entities";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useRelativeTimeState } from "../../hooks/useRelativeTimeState";
-import {
-  ConnectionStatusDot,
-  connectionPhaseDotClassName,
-  connectionPhasePingClassName,
-} from "../ConnectionStatusDot";
 import { isHarnessUpdateActive } from "@xcode/client-runtime/harness-update";
 import { HarnessUpdatesAction, UncheckedHarnessesNote } from "../HarnessUpdatesAction";
 import { Button } from "../ui/button";
@@ -89,17 +78,15 @@ import {
 } from "../ui/empty";
 import { ScrollArea } from "../ui/scroll-area";
 import { Switch } from "../ui/switch";
-import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { AddHarnessInstanceDialog } from "./AddHarnessInstanceDialog";
 import { useManagedPolicy } from "~/state/managedPolicy";
 import { ExpandableText } from "./ExpandableText";
 import { IntervalSecondsField } from "./IntervalSecondsField";
-import { HarnessInstanceCard } from "./HarnessInstanceCard";
 import { useSecretSources } from "./SecretSourceInput";
 import { TextGeneratorsSettings } from "./TextGeneratorsSettings";
 import { UsageHarnessSettings } from "./UsageHarnessSettings";
-import { HarnessSetupSection, readAntigravityAuthMethod } from "./HarnessSetupSection";
+import { HarnessSetupSection, useHarnessProgramActions } from "./HarnessSetupSection";
 import { HarnessAuthenticationSection } from "./HarnessAuthenticationSection";
 import { describeCodexSwitch } from "@xcode/client-runtime/codex-cli-switch";
 import { CodexCliSwitchRow } from "./CodexCliSwitchRow";
@@ -117,7 +104,8 @@ import {
   removedInstanceManagedAgent,
   resolveHarnessInstanceEnablement,
   settleHarnessInstanceSave,
-  withHarnessEnabled,
+  harnessInstanceName,
+  type HarnessInstanceSave,
 } from "@xcode/client-runtime/harness-instance-settings";
 import { harnessClients } from "./harnessDriverMeta";
 import { useSearchableSetting, useSettingsSubsection } from "./settingsSearch";
@@ -130,22 +118,32 @@ import {
   SettingsPageContainer,
   SettingsRow,
   SettingsSection,
-  useSettingsSearchTargetId,
 } from "./settingsLayout";
-import {
-  buildHarnessEnvironmentOptions,
-  compareHarnessEnvironmentBaseOrder,
-  resolveSelectedHarnessEnvironmentId,
-} from "./HarnessSettingsPanel.logic";
 import {
   buildHarnessInstanceOverridePatch,
   classifyHarnessEnvironmentAccess,
-  isHarnessSettingsEnvironmentAvailable,
   type HarnessEnvironmentAccess,
-  type HarnessOperateAccess,
   resolveRemoteOperateAccess,
 } from "@xcode/client-runtime/harness-instance-settings";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import {
+  type ModelPreferenceWrite,
+  outstandingModelWrites,
+  settleModelWrite,
+} from "@xcode/client-runtime/harness-models";
+import {
+  finishHarnessInstanceSave,
+  observeHarnessInstance,
+  rebaseHarnessInstance,
+  startHarnessInstanceSave,
+  trackHarnessInstance,
+} from "@xcode/client-runtime/harness-instance-saves";
+import { applyServerSettingsPatch } from "@xcode/shared/serverSettings";
+import { harnessAccountStatus } from "@xcode/client-runtime/harness-sign-in";
+import { useNavigate, useRouter } from "@tanstack/react-router";
+import { Alert, AlertDescription, AlertTitle } from "../ui/alert";
+import { HarnessInstanceDetail } from "./HarnessInstanceDetail";
+import { HarnessInstanceRow } from "./HarnessInstanceRow";
 
 async function confirmHarnessInstanceRemoval(row: HarnessInstanceRowModel): Promise<boolean> {
   const { question, consequence } = harnessInstanceRemovalPrompt(row, await getMessages());
@@ -169,29 +167,27 @@ function configuredBinaryPath(config: unknown): string {
 }
 
 // Subscribe only in the label so checkedAt updates and manual refreshes do not rerender the panel.
-function HarnessLastChecked({ environmentId }: { environmentId: EnvironmentId }) {
+function HarnessLastChecked({
+  environmentId,
+  isRefreshing,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly isRefreshing: boolean;
+}) {
   const lastCheckedAt = useAtomValue(harnessLastCheckedAtAtom(environmentId));
   const lastCheckedRelative = useRelativeTimeState(lastCheckedAt);
   const gt = useGT();
 
-  if (lastCheckedRelative.status === "missing") {
-    return null;
-  }
-
-  if (lastCheckedRelative.status === "invalid") {
-    return (
-      <span>
-        <T>Checked unavailable</T>
-      </span>
-    );
-  }
+  if (!isRefreshing && lastCheckedRelative.status !== "relative") return null;
 
   return (
-    <span>
-      {lastCheckedRelative.suffix ? (
+    <span aria-live="polite" className="hidden truncate text-xs text-muted-foreground sm:inline">
+      {isRefreshing || lastCheckedRelative.status !== "relative" ? (
+        <T>Checking…</T>
+      ) : lastCheckedRelative.suffix ? (
         <T context="the time is an elapsed time such as 5m">
           Checked{" "}
-          <span className="font-mono tabular-nums">
+          <span className="tabular-nums">
             <Var>{lastCheckedRelative.value}</Var>
           </span>{" "}
           ago
@@ -203,29 +199,12 @@ function HarnessLastChecked({ environmentId }: { environmentId: EnvironmentId })
   );
 }
 
-function harnessEnvironmentDetail(
-  environment: EnvironmentPresentation,
-  resolve: MessageResolver,
-): string {
-  if (environment.entry.target._tag === "PrimaryConnectionTarget")
-    return resolve(msg("Primary device"));
-  if (environment.relayManaged) return resolve(msg("Relay"));
-  if (environment.entry.target._tag === "SshConnectionTarget") return "SSH";
-  if (isDesktopLocalConnectionTarget(environment.entry.target)) return resolve(msg("Local device"));
-  return environment.displayUrl ?? resolve(msg("Remote device"));
-}
-
-const harnessCardHeightClassName =
-  "@min-[48rem]/providers:h-[min(44rem,calc(100dvh-11rem))] @min-[48rem]/providers:min-h-[32rem]";
-
 function HarnessSettingsPlaceholder({
-  deviceTabs,
   icon,
   title,
   description,
   children,
 }: {
-  readonly deviceTabs?: ReactNode;
   readonly icon: ReactNode;
   readonly title: string;
   readonly description: string;
@@ -234,16 +213,7 @@ function HarnessSettingsPlaceholder({
   const searchableSetting = useSearchableSetting();
   return (
     <SettingsSection {...searchableSetting("harnesses")} variant="plain">
-      {deviceTabs ? (
-        <div className="flex min-h-11 min-w-0 items-center px-3 sm:px-4">{deviceTabs}</div>
-      ) : null}
-      <SettingsGroup
-        divided={false}
-        className={cn(
-          harnessCardHeightClassName,
-          "scrollbar-gutter-both flex overflow-x-hidden overflow-y-auto",
-        )}
-      >
+      <SettingsGroup divided={false} className="flex min-h-80">
         <Empty>
           <EmptyMedia variant="icon">{icon}</EmptyMedia>
           <EmptyHeader>
@@ -260,18 +230,15 @@ function HarnessSettingsPlaceholder({
 function EnvironmentUnavailablePlaceholder({
   environment,
   access,
-  deviceTabs,
 }: {
   readonly environment: EnvironmentPresentation;
   readonly access: Exclude<HarnessEnvironmentAccess, { kind: "editable" | "read-only" }>;
-  readonly deviceTabs?: ReactNode;
 }) {
   const m = useMessages();
   const { title, description, error } = harnessEnvironmentUnavailableText(access, environment, m);
   // Wedged devices can remain here indefinitely; a spinner would continuously repaint.
   return (
     <HarnessSettingsPlaceholder
-      deviceTabs={deviceTabs}
       icon={
         <EnvironmentMachineIcon kind={resolveEnvironmentMachineKind(environment.serverConfig)} />
       }
@@ -289,242 +256,85 @@ function EnvironmentUnavailablePlaceholder({
   );
 }
 
-interface HarnessSettingsTarget {
-  readonly environmentId?: EnvironmentId;
-  readonly instanceId?: HarnessInstanceId;
-  readonly scoped?: boolean;
-  readonly environmentIds?: readonly EnvironmentId[];
-  readonly projectIds?: readonly ProjectId[];
-}
-
-export function HarnessSettingsPanel(target: HarnessSettingsTarget) {
-  return (
-    <SettingsPageContainer className="@container/providers gap-8">
-      <HarnessSettingsPanelContent
-        key={`${target.environmentId ?? ""}:${target.instanceId ?? ""}`}
-        {...target}
-      />
-    </SettingsPageContainer>
-  );
-}
-
-function HarnessSettingsPanelContent(target: HarnessSettingsTarget) {
-  const searchableSetting = useSearchableSetting();
+export function HarnessSettingsPanel({
+  environmentId,
+  instanceId,
+  projectIds,
+}: {
+  readonly environmentId: EnvironmentId;
+  /** The open harness, or undefined for the first one. */
+  readonly instanceId: HarnessInstanceId | undefined;
+  readonly projectIds: readonly ProjectId[];
+}) {
   const gt = useGT();
-  const m = useMessages();
+  const navigate = useNavigate({ from: "/settings/harnesses" });
   const { environments, isReady } = useEnvironments();
-  const primaryEnvironmentId = usePrimaryEnvironmentId();
-  const searchTargetId = useSettingsSearchTargetId();
-  const options = buildHarnessEnvironmentOptions(
-    environments,
-    primaryEnvironmentId,
-    target.environmentIds,
-  );
-  const [selectedEnvironmentId, setSelectedEnvironmentId] = useState<EnvironmentId | null>(
-    target.environmentId ?? primaryEnvironmentId,
-  );
-  const targetEnvironmentMissing =
-    target.environmentId !== undefined &&
-    selectedEnvironmentId === target.environmentId &&
-    !options.some((environment) => environment.environmentId === target.environmentId);
-  const effectiveEnvironmentId =
-    target.scoped || targetEnvironmentMissing
-      ? target.environmentId
-      : resolveSelectedHarnessEnvironmentId(options, selectedEnvironmentId, primaryEnvironmentId);
-  const selectedEnvironment =
-    options.find((environment) => environment.environmentId === effectiveEnvironmentId) ?? null;
-  const selectedEnvironmentCanRenderSettings =
-    selectedEnvironment !== null &&
-    isHarnessSettingsEnvironmentAvailable({
-      connectionPhase: selectedEnvironment.connection.phase,
-      hasServerConfig: selectedEnvironment.serverConfig !== null,
+  const environment = environments.find((entry) => entry.environmentId === environmentId);
+  const router = useRouter();
+  const openInstance = (next: HarnessInstanceId | null) => {
+    // A save can finish after the user left for another page.
+    if (router.state.location.pathname !== "/settings/harnesses") return;
+    void navigate({
+      search: (previous) => ({ ...previous, instanceId: next ?? undefined }),
+      replace: true,
+      resetScroll: false,
     });
-  const searchableEnvironmentId = options
-    .filter((environment) =>
-      isHarnessSettingsEnvironmentAvailable({
-        connectionPhase: environment.connection.phase,
-        hasServerConfig: environment.serverConfig !== null,
-      }),
-    )
-    .toSorted((left, right) =>
-      compareHarnessEnvironmentBaseOrder(left, right, primaryEnvironmentId),
-    )[0]?.environmentId;
-  let searchRedirectEnvironmentId: EnvironmentId | undefined;
-  {
-    if (
-      !target.scoped &&
-      (searchTargetId === searchableSetting("harness-health-check-interval").id ||
-        searchTargetId === searchableSetting("harness-auto-update").id ||
-        searchTargetId === searchableSetting("usage-sources").id) &&
-      !selectedEnvironmentCanRenderSettings &&
-      searchableEnvironmentId !== undefined
-    ) {
-      searchRedirectEnvironmentId = searchableEnvironmentId;
-    }
-  }
-  if (
-    searchRedirectEnvironmentId !== undefined &&
-    searchRedirectEnvironmentId !== selectedEnvironmentId
-  ) {
-    setSelectedEnvironmentId(searchRedirectEnvironmentId);
-  }
-  const onlyPrimaryDevice =
-    options.length === 1 && options[0]?.entry.target._tag === "PrimaryConnectionTarget";
-  const deviceTabs =
-    !target.scoped && !onlyPrimaryDevice && options.length > 0 ? (
-      <ScrollArea radius="none" hideScrollbars scrollFade className="h-11 min-w-0 flex-1">
-        <ToggleGroup
-          aria-label={gt`Devices`}
-          variant="segmented"
-          className="my-2"
-          value={effectiveEnvironmentId ? [effectiveEnvironmentId] : []}
-          onValueChange={(next) => {
-            const environment = options.find((option) => option.environmentId === next[0]);
-            if (environment) setSelectedEnvironmentId(environment.environmentId);
-          }}
-        >
-          {options.map((environment) => {
-            const machine = resolveEnvironmentMachineKind(environment.serverConfig);
-            const detail = harnessEnvironmentDetail(environment, m);
-            const statusText = connectionStatusTitle(environment.connection, m);
-            return (
-              <SharedTooltipTrigger
-                key={environment.environmentId}
-                render={
-                  <Toggle value={environment.environmentId}>
-                    <EnvironmentMachineIcon
-                      kind={machine}
-                      className="size-3.5 shrink-0"
-                      aria-hidden
-                    />
-                    <span dir="auto" className="max-w-40 truncate">
-                      {environment.label}
-                    </span>
-                    {environment.connection.phase !== "connected" ? (
-                      <ConnectionStatusDot
-                        dotClassName={connectionPhaseDotClassName(environment.connection.phase)}
-                        pingClassName={connectionPhasePingClassName(environment.connection.phase)}
-                      />
-                    ) : null}
-                    <span className="sr-only">
-                      {detail}, {statusText}
-                    </span>
-                  </Toggle>
-                }
-                label={
-                  <>
-                    {detail} · {statusText}
-                  </>
-                }
-              />
-            );
-          })}
-        </ToggleGroup>
-      </ScrollArea>
-    ) : null;
-
+  };
   return (
-    <>
-      {targetEnvironmentMissing ? (
-        <HarnessSettingsPlaceholder
-          deviceTabs={deviceTabs}
-          icon={<EnvironmentMachineIcon kind={resolveEnvironmentMachineKind(null)} />}
-          title={gt`Device unavailable`}
-          description={gt`Reconnect this device to set up its harness, or select another device.`}
+    <SettingsPageContainer key={environmentId} className="@container/harnesses">
+      {environment ? (
+        <AccessGatedHarnessSettings
+          environment={environment}
+          openInstanceId={instanceId}
+          onOpenInstance={openInstance}
+          projectIds={projectIds}
         />
-      ) : null}
-      {options.length === 0 && !targetEnvironmentMissing ? (
+      ) : (
         <HarnessSettingsPlaceholder
           icon={<EnvironmentMachineIcon kind={resolveEnvironmentMachineKind(null)} />}
-          title={isReady ? gt`No connected devices` : gt`Loading devices`}
+          title={isReady ? gt`Device unavailable` : gt`Loading devices`}
           description={
             isReady
-              ? gt`Connect an execution environment before configuring harnesses.`
+              ? gt`Reconnect this device to set up its harness, or select another device.`
               : gt`Reading connected execution environments.`
           }
         />
-      ) : null}
-
-      {selectedEnvironment ? (
-        <RemoteSessionGatedHarnessSettings
-          key={selectedEnvironment.environmentId}
-          environment={selectedEnvironment}
-          deviceTabs={deviceTabs}
-          targetInstanceId={
-            target.environmentId === undefined ||
-            selectedEnvironment.environmentId === target.environmentId
-              ? target.instanceId
-              : undefined
-          }
-          projectIds={target.projectIds ?? []}
-        />
-      ) : null}
-    </>
-  );
-}
-
-function RemoteSessionGatedHarnessSettings({
-  environment,
-  deviceTabs,
-  targetInstanceId,
-  projectIds,
-}: {
-  readonly environment: EnvironmentPresentation;
-  readonly deviceTabs?: ReactNode;
-  readonly targetInstanceId?: HarnessInstanceId | undefined;
-  readonly projectIds: readonly ProjectId[];
-}) {
-  const sessionState = useEnvironmentSessionState(environment.environmentId);
-  const operateAccess = resolveRemoteOperateAccess({
-    session: sessionState.data,
-    isPending: sessionState.isPending,
-    hasError: sessionState.hasError,
-  });
-  return (
-    <AccessGatedHarnessSettings
-      environment={environment}
-      operateAccess={operateAccess}
-      deviceTabs={deviceTabs}
-      targetInstanceId={targetInstanceId}
-      projectIds={projectIds}
-    />
+      )}
+    </SettingsPageContainer>
   );
 }
 
 function AccessGatedHarnessSettings({
   environment,
-  operateAccess,
-  deviceTabs,
-  targetInstanceId,
+  openInstanceId,
+  onOpenInstance,
   projectIds,
 }: {
   readonly environment: EnvironmentPresentation;
-  readonly operateAccess: HarnessOperateAccess;
-  readonly deviceTabs?: ReactNode;
-  readonly targetInstanceId?: HarnessInstanceId | undefined;
+  readonly openInstanceId: HarnessInstanceId | undefined;
+  readonly onOpenInstance: (instanceId: HarnessInstanceId | null) => void;
   readonly projectIds: readonly ProjectId[];
 }) {
+  const sessionState = useEnvironmentSessionState(environment.environmentId);
   const access = classifyHarnessEnvironmentAccess({
     connectionPhase: environment.connection.phase,
     hasServerConfig: environment.serverConfig !== null,
-    operateAccess,
+    operateAccess: resolveRemoteOperateAccess({
+      session: sessionState.data,
+      isPending: sessionState.isPending,
+      hasError: sessionState.hasError,
+    }),
   });
   if (access.kind !== "editable" && access.kind !== "read-only") {
-    return (
-      <EnvironmentUnavailablePlaceholder
-        environment={environment}
-        access={access}
-        deviceTabs={deviceTabs}
-      />
-    );
+    return <EnvironmentUnavailablePlaceholder environment={environment} access={access} />;
   }
   return (
     <EnvironmentHarnessSettings
       environmentId={environment.environmentId}
       environmentLabel={environment.label}
       readOnly={access.kind === "read-only"}
-      deviceTabs={deviceTabs}
-      targetInstanceId={targetInstanceId}
+      openInstanceId={openInstanceId}
+      onOpenInstance={onOpenInstance}
       projectIds={projectIds}
     />
   );
@@ -537,14 +347,15 @@ export function EnvironmentHarnessSettings({
   environmentId,
   environmentLabel,
   readOnly = false,
-  deviceTabs,
-  targetInstanceId,
+  openInstanceId,
+  onOpenInstance,
   projectIds = NO_PROJECT_IDS,
 }: {
   readonly environmentId: EnvironmentId;
   readonly environmentLabel: string;
-  readonly deviceTabs?: ReactNode;
-  readonly targetInstanceId?: HarnessInstanceId | undefined;
+  /** The open harness, or undefined for the first one. */
+  readonly openInstanceId?: HarnessInstanceId | undefined;
+  readonly onOpenInstance: (instanceId: HarnessInstanceId | null) => void;
   readonly projectIds?: readonly ProjectId[];
   readonly readOnly?: boolean;
 }) {
@@ -555,15 +366,23 @@ export function EnvironmentHarnessSettings({
   const registry = useContext(RegistryContext);
   const settings = useEnvironmentSettings(environmentId);
   const managedPolicy = useManagedPolicy(environmentId);
-  // A policy that allows no provider leaves nothing to add.
+  // A policy that allows no harness leaves nothing to add.
   const canAddHarness = !readOnly && managedPolicy?.limits?.harnesses?.allowedDrivers?.length !== 0;
   const canWriteSettings = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
   const session = useEnvironmentSessionState(environmentId);
   const canManageHarnesses = useEnvironmentScope(environmentId, AuthHarnessesManageScope);
   const canRefreshHarnesses = useEnvironmentScope(environmentId, AuthOrchestrationReadScope);
   const updateSettings = useUpdateEnvironmentSettings(environmentId);
-  const updateModelPreferences = useUpdateEnvironmentModelPreferences(environmentId);
-  const toggleModelFavorite = useToggleEnvironmentModelFavorite(environmentId);
+  const saveModelPreferences = useUpdateEnvironmentModelPreferences(environmentId);
+  const [storedModelWrites, setModelWrites] = useState<ReadonlyArray<ModelPreferenceWrite>>([]);
+  const modelWrites = outstandingModelWrites(storedModelWrites, settings);
+  if (modelWrites !== storedModelWrites) setModelWrites(modelWrites);
+  // Shows a change at once and takes it back if it fails, so quick changes build on each other.
+  const modelSettings: Pick<ServerSettings, "favorites" | "harnessModelPreferences"> =
+    modelWrites.reduce<ServerSettings>(
+      (applied, { patch }) => applyServerSettingsPatch(applied, patch),
+      settings,
+    );
   const persistHarnessInstance = usePersistEnvironmentHarnessInstanceMutation(environmentId);
   const serverHarnesses = useAtomValue(harnessesIgnoringCheckedAtAtom(environmentId));
   // Hide overrides on older servers that silently ignore harnessInstances patches.
@@ -590,12 +409,11 @@ export function EnvironmentHarnessSettings({
   });
   const [isRefreshingHarnesses, setIsRefreshingHarnesses] = useState(false);
   const [isAddInstanceDialogOpen, setIsAddInstanceDialogOpen] = useState(false);
-  const [selectedInstanceId, setSelectedInstanceId] = useState<HarnessInstanceId | null>(
-    targetInstanceId ?? null,
-  );
   const [updatingHarnessInstanceIds, setUpdatingHarnessInstanceIds] = useState<
     ReadonlySet<HarnessInstanceId>
   >(() => new Set());
+  const createdInstanceId = useRef<HarnessInstanceId | null>(null);
+  const readOpenInstance = useStableCallback(() => openInstanceId);
   const refreshingRef = useRef(false);
   const updatingInstanceIdsRef = useRef<Set<HarnessInstanceId>>(new Set());
 
@@ -609,7 +427,7 @@ export function EnvironmentHarnessSettings({
           toastManager.add({
             type: "warning",
             title: gt`Authentication request expired`,
-            description: gt`Refresh the provider and start the authentication flow again.`,
+            description: gt`Refresh the harness and start the authentication flow again.`,
           });
           return;
         }
@@ -660,10 +478,14 @@ export function EnvironmentHarnessSettings({
           serverCheckedAt,
         });
       } else if (!isAtomCommandInterrupted(result)) {
-        console.warn("Failed to refresh providers", {
-          operation: "refresh-harnesses",
-          environmentId: refreshedEnvironmentId,
-          ...safeErrorLogAttributes(squashAtomCommandFailure(result)),
+        const error = squashAtomCommandFailure(result);
+        toastManager.add({
+          type: "error",
+          title: gt`Could not refresh harnesses`,
+          description:
+            error instanceof Error
+              ? (errorDisplayMessage(error, resolveNow) ?? error.message)
+              : gt`The environment did not answer.`,
         });
       }
     })();
@@ -712,15 +534,11 @@ export function EnvironmentHarnessSettings({
     },
   );
 
-  const rows = deriveHarnessInstanceRows(settings, serverHarnesses, targetInstanceId);
-
-  const targetInstanceMissing =
-    targetInstanceId !== undefined &&
-    selectedInstanceId === targetInstanceId &&
-    !rows.some((row) => row.instanceId === targetInstanceId);
-  const selectedRow =
-    rows.find((row) => row.instanceId === selectedInstanceId) ??
-    (targetInstanceMissing ? null : (rows[0] ?? null));
+  const rows = deriveHarnessInstanceRows(settings, serverHarnesses, openInstanceId);
+  // A harness that was asked for but is gone is not swapped for another account.
+  const openRow = rows.find(
+    (row) => openInstanceId === undefined || row.instanceId === openInstanceId,
+  );
 
   const updateInstance = useStableCallback(
     async (
@@ -741,15 +559,14 @@ export function EnvironmentHarnessSettings({
         harnessInstanceMutation,
         resolveNow,
       );
-      if (save.saved) return true;
-      if (save.error !== null) {
+      if (!save.saved && save.error !== null) {
         toastManager.add({
           type: "error",
-          title: gt`Could not update harness instance`,
+          title: gt`Could not save harness settings`,
           description: save.error,
         });
       }
-      return false;
+      return save;
     },
   );
 
@@ -762,13 +579,20 @@ export function EnvironmentHarnessSettings({
       if (error === null) return;
       toastManager.add({
         type: "error",
-        title: row.isDefault
-          ? gt`Could not reset harness instance`
-          : gt`Could not delete harness instance`,
+        title: row.isDefault ? gt`Could not reset harness` : gt`Could not remove harness`,
         description: error,
       });
       return;
     }
+    const name = harnessInstanceName(row.explicitInstance ?? { driver: row.driver });
+    toastManager.add({
+      type: "success",
+      title: row.isDefault
+        ? gt`${{ harness: name }} reset to its defaults`
+        : gt`Removed ${{ harness: name }}`,
+    });
+    // The confirm and the save may outlast the page they were started from.
+    if (!row.isDefault && readOpenInstance() === instanceId) onOpenInstance(null);
     const agentId =
       row.isDefault || row.explicitInstance === undefined
         ? null
@@ -784,7 +608,7 @@ export function EnvironmentHarnessSettings({
       const error = squashAtomCommandFailure(uninstallResult);
       toastManager.add({
         type: "warning",
-        title: gt`Harness deleted, but managed files remain`,
+        title: gt`Harness removed, but its installed files remain`,
         description:
           error instanceof Error
             ? (thrownErrorMessage(error, resolveNow) ?? error.message)
@@ -806,30 +630,61 @@ export function EnvironmentHarnessSettings({
     },
   );
 
-  const stableUpdateModelPreferences = useStableCallback(updateModelPreferences);
-  const stableToggleModelFavorite = useStableCallback(toggleModelFavorite);
+  const openAddDialog = () => {
+    createdInstanceId.current = null;
+    setIsAddInstanceDialogOpen(true);
+  };
+  const readSettings = useStableCallback(() => settings);
+  const updateModelPreferences = useStableCallback(async (patch: ServerSettingsPatch) => {
+    setModelWrites((current) => [...current, { patch, saved: null }]);
+    const result = await saveModelPreferences(patch);
+    const saved = result?._tag === "Success";
+    const latest = readSettings();
+    setModelWrites((current) => settleModelWrite(current, patch, saved ? latest : null));
+    return saved;
+  });
   const actions: HarnessInstanceRowActions = {
     acceptUrlAuthentication,
     runHarnessUpdate,
     updateInstance,
     removeInstance,
     writeProjectOverride,
-    updateModelPreferences: stableUpdateModelPreferences,
-    toggleModelFavorite: stableToggleModelFavorite,
-    selectInstance: setSelectedInstanceId,
+    updateModelPreferences,
   };
   // resolveModelPreferences falls back to a fresh `[]`; keep it stable for the rows.
-  const favorites = settings.favorites.length > 0 ? settings.favorites : NO_FAVORITES;
+  const favorites = modelSettings.favorites?.length ? modelSettings.favorites : NO_FAVORITES;
 
-  const renderHarnessInstance = (row: HarnessInstanceRowModel, mode: "list" | "editor") => {
-    const enablement = resolveHarnessInstanceEnablement(
+  const enablementOf = (row: HarnessInstanceRowModel) =>
+    resolveHarnessInstanceEnablement(
       settings,
       row,
       projectIds.length > 0 ? projectIds : null,
       supportsProjectHarnessOverrides,
     );
+
+  const renderRow = (row: HarnessInstanceRowModel) => {
+    const enablement = enablementOf(row);
     return (
       <HarnessInstanceRow
+        key={row.instanceId}
+        instance={row.explicitInstance ?? { driver: row.driver }}
+        harness={serverHarnesses.find((candidate) => candidate.instanceId === row.instanceId)}
+        projectOverride={
+          enablement.projectScoped
+            ? { effectiveEnabled: enablement.enabled, mixed: enablement.mixed }
+            : undefined
+        }
+        isUpdateDispatching={updatingHarnessInstanceIds.has(row.instanceId)}
+        selected={row.instanceId === openRow?.instanceId}
+        onSelect={() => onOpenInstance(row.instanceId)}
+      />
+    );
+  };
+
+  const renderOpenHarness = (row: HarnessInstanceRowModel) => {
+    const enablement = enablementOf(row);
+    return (
+      <HarnessInstanceEntry
         key={row.instanceId}
         environmentId={environmentId}
         environmentLabel={environmentLabel}
@@ -837,8 +692,6 @@ export function EnvironmentHarnessSettings({
         driver={row.driver}
         explicitInstance={row.explicitInstance}
         isDefault={row.isDefault}
-        mode={mode}
-        selected={mode === "list" && selectedRow?.instanceId === row.instanceId}
         readOnly={readOnly}
         canWriteSettings={canWriteSettings}
         liveHarness={serverHarnesses.find((candidate) => candidate.instanceId === row.instanceId)}
@@ -857,127 +710,105 @@ export function EnvironmentHarnessSettings({
             row.instanceId,
           )
         }
-        modelPreferences={settings.harnessModelPreferences?.[row.instanceId]}
+        usageLimits={usageLimitChoice(
+          {
+            harness: serverHarnesses.find((candidate) => candidate.instanceId === row.instanceId),
+            harnesses: serverHarnesses,
+            mappings: supportsUsageLimitMappings ? settings.usageLimitMappings : null,
+          },
+          resolveNow,
+        )}
+        modelPreferences={modelSettings.harnessModelPreferences?.[row.instanceId]}
         favorites={favorites}
         actions={actions}
       />
     );
   };
 
+  const readOnlyNotice = readOnly ? (
+    <Alert variant="info" role="note">
+      <InfoIcon />
+      <AlertTitle>
+        <T>Limited permissions</T>
+      </AlertTitle>
+      <AlertDescription>
+        {gt`This session can view ${{ environment: environmentLabel }}'s harnesses but can't change their settings.`}
+      </AlertDescription>
+    </Alert>
+  ) : null;
+
   return (
     <>
+      {readOnlyNotice}
       <SettingsSection
         {...searchableSetting("harnesses")}
         variant="plain"
         description={<UncheckedHarnessesNote />}
-        titleAction={
-          canAddHarness ? (
+        headerAction={
+          <div className="flex min-w-0 items-center gap-2">
+            <HarnessLastChecked
+              environmentId={environmentId}
+              isRefreshing={isRefreshingHarnesses}
+            />
             <SharedTooltipTrigger
               render={
                 <Button
                   size="icon-xs"
                   variant="ghost-muted"
-                  onClick={() => setIsAddInstanceDialogOpen(true)}
-                  aria-label={gt`Add harness`}
-                >
-                  <PlusIcon />
-                </Button>
-              }
-              label={
-                <>
-                  <T>Add harness</T>
-                </>
-              }
-            />
-          ) : null
-        }
-        headerAction={
-          // The ghost button's padding would inset its label, so pull the text to the card edge.
-          <div className="-me-2 flex min-w-0 items-center gap-2">
-            <HarnessUpdatesAction />
-            <SharedTooltipTrigger
-              render={
-                <Button
-                  size="xs"
-                  variant="ghost-muted"
                   disabled={isRefreshingHarnesses || !canRefreshHarnesses}
                   aria-busy={isRefreshingHarnesses}
-                  onClick={() => void refreshHarnesses()}
+                  onClick={refreshHarnesses}
+                  aria-label={gt`Refresh harness status`}
                 >
                   <RefreshIcon refreshing={isRefreshingHarnesses} />
-                  <span className="sr-only">
-                    <T>Refresh harness status</T>
-                  </span>
-                  <span className="hidden min-w-0 truncate sm:inline">
-                    {isRefreshingHarnesses ? (
-                      gt`Refreshing harnesses`
-                    ) : (
-                      <HarnessLastChecked environmentId={environmentId} />
-                    )}
-                  </span>
                 </Button>
               }
-              label={
-                <>
-                  <T>Refresh harness status</T>
-                </>
-              }
+              label={gt`Refresh harness status`}
             />
+            <HarnessUpdatesAction />
+            {canAddHarness ? (
+              <Button size="xs" variant="outline" onClick={openAddDialog}>
+                <PlusIcon />
+                <T>Add harness</T>
+              </Button>
+            ) : null}
           </div>
         }
       >
-        {deviceTabs ? (
-          <div className="flex min-h-11 min-w-0 items-center gap-2 px-3 sm:px-4">{deviceTabs}</div>
-        ) : null}
-        {readOnly ? (
-          <SettingsGroup divided={false} className="overflow-hidden">
-            <SettingsRow
-              title={gt`Limited permissions`}
-              description={gt`This session can view ${{ environment: environmentLabel }}'s harnesses but can't change their settings.`}
-            />
-          </SettingsGroup>
-        ) : null}
         <SettingsGroup
           divided={false}
-          className={cn(
-            harnessCardHeightClassName,
-            "overflow-hidden @min-[48rem]/providers:grid @min-[48rem]/providers:grid-cols-[17rem_minmax(0,1fr)]",
-          )}
+          className="overflow-hidden @min-[48rem]/harnesses:grid @min-[48rem]/harnesses:h-[min(48rem,calc(100dvh-16.5rem))] @min-[48rem]/harnesses:min-h-[28rem] @min-[48rem]/harnesses:grid-cols-[15rem_minmax(0,1fr)]"
         >
-          <div className="border-b border-border/60 bg-muted/10 @min-[48rem]/providers:flex @min-[48rem]/providers:min-h-0 @min-[48rem]/providers:flex-col @min-[48rem]/providers:border-r @min-[48rem]/providers:border-b-0">
-            <ScrollArea
-              scrollFade
-              chainVerticalScroll
-              className="@min-[48rem]/providers:min-h-0 @min-[48rem]/providers:flex-1"
-            >
-              <div className="divide-y divide-border/50">
-                {rows.map((row) => renderHarnessInstance(row, "list"))}
-                {canAddHarness ? (
-                  <button
-                    type="button"
-                    className="flex w-full cursor-pointer items-center gap-3 px-3 py-3 text-left text-sm text-muted-foreground transition-colors outline-none hover:bg-muted/25 hover:text-foreground focus-visible:bg-muted/25 focus-visible:text-foreground sm:px-4"
-                    onClick={() => setIsAddInstanceDialogOpen(true)}
-                  >
-                    <PlusIcon className="size-4 shrink-0" />
-                    <T>Add harness</T>
-                  </button>
-                ) : null}
-              </div>
-            </ScrollArea>
-          </div>
-
-          <div data-harness-detail className="min-w-0 @min-[48rem]/providers:min-h-0">
-            {selectedRow ? (
-              <ScrollArea scrollFade chainVerticalScroll className="@min-[48rem]/providers:h-full">
-                {/* Flat sections run dividers edge to edge and inset text like the list beside them. */}
-                <div className="space-y-6 py-4">{renderHarnessInstance(selectedRow, "editor")}</div>
+          {rows.length > 0 ? (
+            <div className="min-h-0 border-b border-border/60 @min-[48rem]/harnesses:border-r @min-[48rem]/harnesses:border-b-0">
+              <ScrollArea scrollFade chainVerticalScroll hideScrollbars radius="none">
+                <nav
+                  aria-label={gt`Harnesses`}
+                  className="flex w-max gap-0.5 p-1.5 @min-[48rem]/harnesses:w-full @min-[48rem]/harnesses:flex-col"
+                >
+                  {rows.map(renderRow)}
+                </nav>
+              </ScrollArea>
+            </div>
+          ) : null}
+          <div data-harness-detail className="min-w-0 @min-[48rem]/harnesses:min-h-0">
+            {openRow ? (
+              <ScrollArea
+                key={openRow.instanceId}
+                scrollFade
+                chainVerticalScroll
+                className="@min-[48rem]/harnesses:h-full"
+              >
+                <div className="space-y-6 py-4">{renderOpenHarness(openRow)}</div>
               </ScrollArea>
             ) : (
-              <div className="p-6 text-sm text-muted-foreground">
-                {targetInstanceMissing
-                  ? gt`This harness instance is no longer available on this device.`
-                  : gt`No providers configured.`}
-              </div>
+              <p className="px-3 py-6 text-sm text-muted-foreground sm:px-4">
+                {rows.length > 0 ? (
+                  gt`This harness is no longer available on this device.`
+                ) : (
+                  <T>No harnesses yet. Add one to start working with an agent.</T>
+                )}
+              </p>
             )}
           </div>
         </SettingsGroup>
@@ -988,12 +819,10 @@ export function EnvironmentHarnessSettings({
         environmentId={environmentId}
         environmentLabel={environmentLabel}
         sources={settings.usageLimitSources}
-        limitMappings={supportsUsageLimitMappings ? settings.usageLimitMappings : null}
-        harnesses={serverHarnesses}
         readOnly={readOnly}
       />
 
-      {/* The server drops text generators under a provider allow-list. */}
+      {/* The server drops text generators under a harness allow-list. */}
       {managedPolicy?.limits?.harnesses?.allowedDrivers === undefined ? (
         <TextGeneratorsSettings
           key={`text-generators:${environmentId}`}
@@ -1098,8 +927,15 @@ export function EnvironmentHarnessSettings({
           open
           environmentId={environmentId}
           environmentLabel={environmentLabel}
-          onOpenChange={setIsAddInstanceDialogOpen}
-          onCreated={setSelectedInstanceId}
+          onOpenChange={(open) => {
+            setIsAddInstanceDialogOpen(open);
+            if (!open && createdInstanceId.current) onOpenInstance(createdInstanceId.current);
+          }}
+          // Opened once the dialog closes, since it may still be signing the new account in.
+          onCreated={(instanceId) => {
+            createdInstanceId.current = instanceId;
+          }}
+          signInAfterAdding={false}
         />
       ) : null}
     </>
@@ -1119,26 +955,22 @@ interface HarnessInstanceRowActions {
     instanceId: HarnessInstanceId,
     previous: HarnessInstanceConfig,
     next: HarnessInstanceConfig,
-  ) => Promise<boolean>;
+  ) => Promise<HarnessInstanceSave>;
   readonly removeInstance: (row: HarnessInstanceRowModel) => Promise<void>;
   readonly writeProjectOverride: (instanceId: HarnessInstanceId, next: boolean | undefined) => void;
-  readonly updateModelPreferences: ReturnType<typeof useUpdateEnvironmentModelPreferences>;
-  readonly toggleModelFavorite: ReturnType<typeof useToggleEnvironmentModelFavorite>;
-  readonly selectInstance: (instanceId: HarnessInstanceId) => void;
+  readonly updateModelPreferences: (patch: ServerSettingsPatch) => Promise<boolean>;
 }
 
 const NO_MODELS: ReadonlyArray<string> = [];
 
 /** Stable props let this boundary return cached cards even when settings rebuild parent row elements. */
-function HarnessInstanceRow({
+function HarnessInstanceEntry({
   environmentId,
   environmentLabel,
   instanceId,
   driver,
   explicitInstance,
   isDefault,
-  mode,
-  selected,
   readOnly,
   canWriteSettings,
   liveHarness,
@@ -1149,6 +981,7 @@ function HarnessInstanceRow({
   projectOverrideEffectiveEnabled,
   projectOverrideDenied,
   projectOverrideDisabled,
+  usageLimits,
   modelPreferences,
   favorites,
   actions,
@@ -1159,8 +992,6 @@ function HarnessInstanceRow({
   readonly driver: HarnessDriverKind;
   readonly explicitInstance: HarnessInstanceConfig | undefined;
   readonly isDefault: boolean;
-  readonly mode: "list" | "editor";
-  readonly selected: boolean;
   readonly readOnly: boolean;
   readonly canWriteSettings: boolean;
   readonly liveHarness: ServerHarness | undefined;
@@ -1171,6 +1002,7 @@ function HarnessInstanceRow({
   readonly projectOverrideEffectiveEnabled: boolean;
   readonly projectOverrideDenied: boolean;
   readonly projectOverrideDisabled: boolean;
+  readonly usageLimits: ReturnType<typeof usageLimitChoice>;
   readonly modelPreferences:
     | UnifiedSettings["harnessModelPreferences"][HarnessInstanceId]
     | undefined;
@@ -1183,18 +1015,19 @@ function HarnessInstanceRow({
   const allProjects = useProjects();
   const secretSources = useSecretSources(environmentId);
   const acpProjects =
-    mode === "editor" && liveHarness?.driver === "acpRegistry"
+    liveHarness?.driver === "acpRegistry"
       ? allProjects.filter((project) => project.environmentId === environmentId)
       : undefined;
-  const instance = explicitInstance ?? { driver };
-  const row = { instanceId, driver, explicitInstance, isDefault };
+  const [storedSaves, setSaves] = useState(() => trackHarnessInstance(explicitInstance));
+  const saves = observeHarnessInstance(storedSaves, explicitInstance);
+  if (saves !== storedSaves) setSaves(saves);
+  const instance = (saves.reply ? saves.reply.instance : explicitInstance) ?? { driver };
   const driverOption = harnessClients.get(driver);
   const hiddenModels = modelPreferences?.hiddenModels ?? NO_MODELS;
   const modelOrder = modelPreferences?.modelOrder ?? NO_MODELS;
   const favoriteModels = Arr.filterMap(favorites, (favorite) =>
     favorite.harness === instanceId ? Result.succeed(favorite.model) : Result.failVoid,
   );
-  const resetLabel = driverOption?.label ?? String(driver);
   const projectOverride = showProjectOverride
     ? {
         overridden: projectOverridden,
@@ -1208,129 +1041,178 @@ function HarnessInstanceRow({
         onReset: () => actions.writeProjectOverride(instanceId, undefined),
       }
     : undefined;
+  const readInstance = useStableCallback(() => instance);
+  const lastSave = useRef<Promise<HarnessInstanceConfig | undefined> | null>(null);
+  // One save at a time, each on top of the one before: a save replaces the whole instance.
+  const onUpdate = async (next: HarnessInstanceConfig) => {
+    const previousSave = lastSave.current;
+    let saved = false;
+    const save = (async () => {
+      const latest = (await previousSave) ?? readInstance();
+      setSaves(startHarnessInstanceSave);
+      const result = await actions.updateInstance(
+        instanceId,
+        latest,
+        rebaseHarnessInstance(instance, next, latest),
+      );
+      saved = result.saved;
+      const reply = result.saved ? result.instance : undefined;
+      setSaves((current) => finishHarnessInstanceSave(current, reply ? { instance: reply } : null));
+      return reply;
+    })();
+    lastSave.current = save;
+    await save;
+    if (lastSave.current === save) lastSave.current = null;
+    return saved;
+  };
+  const onRunUpdate =
+    readOnly || liveHarness === undefined
+      ? undefined
+      : (targetVersion: string | undefined) => {
+          if (!isUpdateDispatching && !isHarnessUpdateActive(liveHarness)) {
+            void actions.runHarnessUpdate(liveHarness, targetVersion);
+          }
+        };
+
+  const enabled = resolveHarnessInstanceEnabled(instance);
   const codexSetupMode = driver === "codex" ? readCodexSetupMode(instance.config) : null;
   const codexSwitch =
-    mode === "editor" && codexSetupMode !== null
-      ? describeCodexSwitch(
+    codexSetupMode === null
+      ? null
+      : describeCodexSwitch(
           { instanceId, instance, harness: liveHarness, policy: managedPolicy },
           environmentLabel,
           m,
-        )
-      : null;
+        );
+  const setupProps = {
+    environmentId,
+    environmentLabel,
+    instanceId,
+    harness: liveHarness,
+    enabled,
+    readOnly,
+    displayName: driverOption?.label ?? liveHarness?.displayName ?? String(driver),
+    ...(driver === "antigravity"
+      ? { binaryPath: configuredBinaryPath(instance.config), managedRuntime: true }
+      : {}),
+  };
+  // Managed Codex installs with its sign-in, and the others only where the server offers it.
+  const programActions = useHarnessProgramActions({
+    ...setupProps,
+    readOnly:
+      readOnly ||
+      codexSetupMode === "managed" ||
+      (driver !== "antigravity" && liveHarness?.setup?.canInstall !== true),
+  });
+  const account: ComponentProps<typeof HarnessInstanceDetail>["account"] = ({
+    signInKey,
+    keyRow,
+  }) =>
+    driver === "antigravity" ? (
+      <HarnessSetupSection {...setupProps} />
+    ) : codexSetupMode === "managed" ? (
+      <CodexSetupSection
+        environmentId={environmentId}
+        instanceId={instanceId}
+        harness={liveHarness}
+        enabled={enabled}
+        readOnly={readOnly}
+      />
+    ) : readOnly ? (
+      keyRow
+    ) : liveHarness?.setup?.canInstall ? (
+      // The server offers install only for the default command, so no binary path is custom here.
+      <HarnessSetupSection {...setupProps} signInKey={signInKey} keyRow={keyRow} />
+    ) : keyRow ? (
+      keyRow
+    ) : liveHarness && canManageHarnessAccount(liveHarness) ? (
+      <HarnessAuthenticationSection
+        key={`${environmentId}:${instanceId}`}
+        environmentId={environmentId}
+        environmentLabel={environmentLabel}
+        instanceId={instanceId}
+        harness={liveHarness}
+        readOnly={readOnly}
+        signInKey={signInKey}
+      />
+    ) : signInKey ? (
+      <SettingsRow
+        title={gt`Account`}
+        description={
+          driver === "cursor" && liveHarness?.setup?.canAuthenticate === false
+            ? gt`Uses the CURSOR_API_KEY set on ${{ environment: environmentLabel }}.`
+            : liveHarness && !liveHarness.enabled
+              ? harnessAccountStatus(liveHarness, null, { discovering: false }, m)
+              : undefined
+        }
+        control={
+          <Button size="sm" variant="outline" onClick={signInKey.onUse}>
+            {signInKey.action}
+          </Button>
+        }
+      />
+    ) : null;
+
   return (
-    <HarnessInstanceCard
+    <HarnessInstanceDetail
       environmentId={environmentId}
-      secretSources={secretSources}
-      acpProjects={acpProjects}
-      projectOverride={projectOverride}
-      onAcceptUrlAuth={
-        readOnly ? undefined : (action) => actions.acceptUrlAuthentication(instanceId, action)
-      }
       instanceId={instanceId}
       instance={instance}
       driverOption={driverOption}
-      liveHarness={liveHarness}
-      mode={mode}
-      selected={selected}
-      onSelect={mode === "list" ? () => actions.selectInstance(instanceId) : undefined}
+      harness={liveHarness}
       readOnly={readOnly}
-      runtime={
-        mode === "editor" && codexSetupMode === "managed" ? (
+      canWriteSettings={canWriteSettings}
+      accountSwitch={
+        codexSwitch === null ? null : (
+          <CodexCliSwitchRow offer={codexSwitch} readOnly={readOnly} onUpdate={onUpdate} />
+        )
+      }
+      usageLimits={
+        usageLimits === null ? null : (
+          <UsageLimitChoiceRow
+            environmentId={environmentId}
+            instanceId={instanceId}
+            choice={usageLimits}
+            readOnly={!canWriteSettings}
+          />
+        )
+      }
+      projectOverride={projectOverride}
+      secretSources={secretSources}
+      account={account}
+      managedRuntime={
+        codexSetupMode === "managed" ? (
           <CodexManagedRuntimeFields
             environmentId={environmentId}
             instanceId={instanceId}
             harness={liveHarness}
           />
-        ) : undefined
-      }
-      canWriteSettings={canWriteSettings}
-      accountSwitch={
-        codexSwitch === null ? null : (
-          <CodexCliSwitchRow
-            offer={codexSwitch}
-            readOnly={readOnly}
-            onUpdate={(next) => actions.updateInstance(instanceId, instance, next)}
-          />
-        )
-      }
-      setup={
-        mode === "editor" && driver === "antigravity" ? (
-          <HarnessSetupSection
-            environmentId={environmentId}
-            environmentLabel={environmentLabel}
-            instanceId={instanceId}
-            harness={liveHarness}
-            binaryPath={configuredBinaryPath(instance.config)}
-            authMethod={readAntigravityAuthMethod(instance.config)}
-            enabled={resolveHarnessInstanceEnabled(instance)}
-            readOnly={readOnly}
-            onEnable={() =>
-              actions.updateInstance(instanceId, instance, withHarnessEnabled(instance, true))
-            }
-            displayName={driverOption?.label ?? "Antigravity"}
-            managedRuntime
-          />
-        ) : mode === "editor" && codexSetupMode === "managed" ? (
-          <CodexSetupSection
-            environmentId={environmentId}
-            instanceId={instanceId}
-            harness={liveHarness}
-            enabled={resolveHarnessInstanceEnabled(instance)}
-            readOnly={readOnly}
-          />
-        ) : mode === "editor" && !readOnly && liveHarness?.setup?.canInstall ? (
-          // The server offers install only for the default command, so no binary path is custom here.
-          <HarnessSetupSection
-            environmentId={environmentId}
-            environmentLabel={environmentLabel}
-            instanceId={instanceId}
-            harness={liveHarness}
-            enabled={resolveHarnessInstanceEnabled(instance)}
-            readOnly={readOnly}
-            onEnable={() =>
-              actions.updateInstance(instanceId, instance, withHarnessEnabled(instance, true))
-            }
-            displayName={driverOption?.label ?? liveHarness.displayName ?? String(driver)}
-          />
-        ) : mode === "editor" &&
-          !readOnly &&
-          liveHarness &&
-          canManageHarnessAccount(liveHarness) ? (
-          <HarnessAuthenticationSection
-            key={`${environmentId}:${instanceId}`}
-            environmentId={environmentId}
-            environmentLabel={environmentLabel}
-            instanceId={instanceId}
-            harness={liveHarness}
-            readOnly={readOnly}
-          />
-        ) : mode === "editor" &&
-          !readOnly &&
-          driver === "cursor" &&
-          liveHarness?.setup?.canAuthenticate === false ? (
-          <SettingsRow
-            title={gt`Grok Build account`}
-            description={gt`Using CURSOR_API_KEY. Remove it from this provider's environment to use browser sign-in.`}
-          />
         ) : null
       }
-      onUpdate={(next) => actions.updateInstance(instanceId, instance, next)}
-      onDelete={mode === "editor" && !isDefault ? () => actions.removeInstance(row) : undefined}
-      headerAction={
-        mode === "editor" && isDefault && explicitInstance !== undefined ? (
-          <SettingResetButton
-            ariaLabel={gt`Reset ${{ harness: resetLabel }} harness settings to default`}
-            onClick={() => actions.removeInstance(row)}
-          />
-        ) : null
-      }
+      acpProjects={acpProjects}
       hiddenModels={hiddenModels}
       favoriteModels={favoriteModels}
       modelMentionOverrides={modelPreferences?.mentions}
       modelOrder={modelOrder}
+      isUpdateDispatching={isUpdateDispatching}
+      onUpdate={onUpdate}
+      onRemove={
+        isDefault && explicitInstance === undefined
+          ? undefined
+          : {
+              kind: isDefault ? "reset" : "remove",
+              run: () =>
+                void actions.removeInstance({ instanceId, driver, explicitInstance, isDefault }),
+            }
+      }
+      programActions={programActions}
+      onRunUpdate={onRunUpdate}
+      onAcceptUrlAuth={
+        readOnly ? undefined : (action) => actions.acceptUrlAuthentication(instanceId, action)
+      }
       onHiddenModelsChange={(next, affectedModels) => {
         const hidden = new Set(next);
-        void actions.updateModelPreferences({
+        return actions.updateModelPreferences({
           setModelsHidden: affectedModels.map((model) => ({
             harness: instanceId,
             model,
@@ -1339,7 +1221,11 @@ function HarnessInstanceRow({
         });
       }}
       onToggleFavorite={(model) => {
-        void actions.toggleModelFavorite(instanceId, model);
+        void actions.updateModelPreferences({
+          setModelFavorites: [
+            { harness: instanceId, model, favorite: !favoriteModels.includes(model) },
+          ],
+        });
       }}
       onSetModelMention={(model, enabled) => {
         void actions.updateModelPreferences({
@@ -1360,16 +1246,6 @@ function HarnessInstanceRow({
           setHarnessModelOrder: { harness: instanceId, modelOrder: nextOrder },
         });
       }}
-      onRunUpdate={
-        readOnly || liveHarness === undefined
-          ? undefined
-          : (targetVersion) => {
-              if (!isUpdateDispatching && !isHarnessUpdateActive(liveHarness)) {
-                void actions.runHarnessUpdate(liveHarness, targetVersion);
-              }
-            }
-      }
-      isUpdateDispatching={isUpdateDispatching}
     />
   );
 }

@@ -12,7 +12,7 @@ import {
 import {
   harnessConfigSecret,
   type HarnessSecretSetting,
-  harnessSetupSecrets,
+  providerSignInSecret,
 } from "@xcode/client-runtime/harness-secret-forms";
 import {
   nextHarnessConfigWithFieldValue,
@@ -24,7 +24,6 @@ import type { HarnessInstanceConfig } from "@xcode/contracts";
 import { isSecretReference } from "@xcode/contracts";
 import { useGT } from "gt-react-native";
 import { View } from "react-native";
-
 import { ListActionRow } from "../../components/ui/ListActionRow";
 import { ListChoiceRow } from "../../components/ui/ListChoiceRow";
 import { ListInputRow } from "../../components/ui/ListInputRow";
@@ -32,6 +31,7 @@ import { ListRow } from "../../components/ui/ListRow";
 import { ArgumentsSection } from "./ArgumentsSection";
 import { SettingsSection } from "./components/SettingsSection";
 import { SettingsSwitchRow } from "./components/SettingsSwitchRow";
+import type { ReactNode } from "react";
 
 export const HIDDEN_VALUE = "••••••••";
 
@@ -67,18 +67,31 @@ function SecretRow(props: {
   );
 }
 
-/** Variables the driver names itself, such as an API key. */
-export function HarnessSetupSections({ description, disabled, onOpenSecret }: SectionsProps) {
-  const gt = useGT();
-  return harnessSetupSecrets(description).map((setting, index) => (
-    <SettingsSection
-      key={setting.id}
-      title={index === 0 ? gt`Setup` : undefined}
-      footer={footerOf(setting.description, setting.managedReason)}
-    >
-      <SecretRow setting={setting} disabled={disabled} onPress={() => onOpenSecret(setting)} />
-    </SettingsSection>
-  ));
+export interface HarnessSignInKeyRow {
+  readonly row: ReactNode;
+  readonly footer: string | undefined;
+}
+
+/** The key a harness can use in place of a sign-in, for its Account section. */
+export function harnessSignInKeyRow({
+  description,
+  disabled,
+  onOpenSecret,
+}: Pick<SectionsProps, "description" | "disabled" | "onOpenSecret">): HarnessSignInKeyRow | null {
+  const setting = providerSignInSecret(description);
+  if (setting === null) return null;
+  const isSet = setting.stored || setting.saved !== undefined;
+  return {
+    row: (
+      <SecretRow
+        key="sign-in-key"
+        setting={isSet ? setting : { ...setting, label: setting.action }}
+        disabled={disabled}
+        onPress={() => onOpenSecret(setting)}
+      />
+    ),
+    footer: footerOf(setting.description, setting.managedReason),
+  };
 }
 
 /** The driver's own settings, one section each so its footer explains only that setting. */
@@ -221,8 +234,7 @@ export function HarnessEnvironmentSection({
       title={gt`Environment variables`}
       separated
       footer={footerOf(
-        gt`API keys, base URLs, and other per-instance CLI settings.`,
-        gt`Sensitive values are stored separately and never returned to the app.`,
+        gt`Set each time this harness starts, for example an API key or a base URL.`,
         locks !== undefined &&
           (locks.wholeEnvironment ||
             environment.some((variable) => locks.environmentNames.has(variable.name)))

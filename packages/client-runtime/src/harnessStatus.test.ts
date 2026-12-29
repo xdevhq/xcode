@@ -1,7 +1,6 @@
 import { HarnessDriverKind, HarnessInstanceId } from "@xcode/contracts";
 import type { ServerHarness } from "@xcode/contracts";
 import { describe, expect, it } from "vite-plus/test";
-
 import { getHarnessSummary } from "./harnessStatus.ts";
 
 const harness: ServerHarness = {
@@ -41,7 +40,7 @@ describe("getHarnessSummary", () => {
         message: "Run codex login.",
       }),
     ).toEqual({
-      headline: "Not authenticated",
+      headline: "Not signed in",
       detail: "Run codex login.",
     });
   });

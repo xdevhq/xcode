@@ -8,8 +8,17 @@ import {
   savedChatGptAccounts,
   signInChoices,
 } from "@xcode/client-runtime/chatgpt-accounts";
-import { plaintextStorageQuestion } from "@xcode/client-runtime/harness-sign-in";
-import { isHarnessCheckPending } from "@xcode/client-runtime/state/harness-instance-display";
+import {
+  plaintextStorageQuestion,
+  isDiscoveringSignInMethods,
+  isHarnessSignedIn,
+  isHarnessSignInActive,
+  harnessAccountHasContent,
+  harnessAccountStatus,
+  harnessNames,
+  harnessUsesCredentials,
+  signsInOutsideApp,
+} from "@xcode/client-runtime/harness-sign-in";
 import { useMessages, T, useGT, Var } from "gt-react-native";
 import * as Dialog from "../../components/ui/Dialog";
 import {
@@ -18,7 +27,6 @@ import {
   type AtomCommandResult,
 } from "@xcode/client-runtime/state/runtime";
 import { harnessInstallStep, harnessNeedsInstall } from "@xcode/client-runtime/harness-install";
-import { HARNESS_DISPLAY_NAMES } from "@xcode/contracts";
 import type { AcpRegistryUrlAuthAction } from "@xcode/contracts";
 import type { HarnessAuthResponse } from "@xcode/contracts";
 import type { ServerHarness } from "@xcode/contracts";
@@ -42,15 +50,21 @@ import { ListActionRow as SettingsActionRow } from "../../components/ui/ListActi
 import { ProblemRow } from "./components/ProblemRow";
 import { SettingsSection } from "./components/SettingsSection";
 import { type SettingsTarget } from "./settings-environment-filter";
+import type { HarnessSignInKeyRow } from "./HarnessFields";
 
 export function HarnessAccount({
   environment,
   harness,
   title,
+  always = false,
+  signInKey = null,
 }: {
   readonly environment: Pick<SettingsTarget, "environmentId" | "label">;
   /** Replaces "Account", such as where several environments each have one. */
   readonly title?: string | undefined;
+  /** Kept without anything to say or do, where the page would otherwise be empty. */
+  readonly always?: boolean;
+  readonly signInKey?: HarnessSignInKeyRow | null;
   readonly harness: ServerHarness;
 }) {
   const m = useMessages();
@@ -107,22 +121,10 @@ export function HarnessAccount({
   const interaction = state?.interaction;
   const draftId = `${state?.flowId ?? ""}:${interaction?.id ?? ""}`;
   const values = draft.id === draftId ? draft.values : {};
-  const active =
-    state?.phase === "starting" || state?.phase === "waiting" || state?.phase === "verifying";
-  const signedIn =
-    harness.auth.status === "authenticated" ||
-    (harness.auth.status === "unknown" && state?.phase === "succeeded");
-  const isDiscovering =
-    harness.driver === "acpRegistry" &&
-    !active &&
-    !signedIn &&
-    !auth.error &&
-    state?.methods === undefined;
-  const needsExternalSetup =
-    !active &&
-    !signedIn &&
-    (harness.setup?.canAuthenticate === false ||
-      (harness.driver === "acpRegistry" && state?.methods?.length === 0));
+  const active = isHarnessSignInActive(state);
+  const signedIn = isHarnessSignedIn(harness, state);
+  const isDiscovering = auth.error === null && isDiscoveringSignInMethods(harness, state);
+  const needsExternalSetup = signsInOutsideApp(harness, state);
   const url =
     interaction?.type === "browser" || interaction?.type === "deviceCode"
       ? interaction.url
@@ -168,9 +170,8 @@ export function HarnessAccount({
   const clearDraft = (sent: boolean) => {
     if (sent) setDraft({ id: "", values: {} });
   };
-  const harnessName = HARNESS_DISPLAY_NAMES[harness.driver] ?? harness.driver;
-  const name = harness.displayName ?? harnessName;
-  const email = signedIn && !active && harness.enabled ? harness.auth.email?.trim() : undefined;
+  const { name, program } = harnessNames(harness);
+  const email = signedIn && !active ? harness.auth.email?.trim() : undefined;
   const methods = signInChoices(state?.methods ?? []);
   const hasSavedAccounts = savedChatGptAccounts(methods).length > 0;
   // The status line says why a harness that is missing or turned off can't sign in.
@@ -189,9 +190,7 @@ export function HarnessAccount({
   const documentationUrl = needsExternalSetup ? harness.setup?.documentationUrl : undefined;
   const showCallback =
     Boolean(url) && (interaction?.type === "browser" ? interaction.acceptsCallback : !interaction);
-  const usesCredentials =
-    harness.driver === "antigravity" &&
-    (harness.auth.type === "gemini-api-key" || harness.auth.type === "agent-platform");
+  const usesCredentials = harnessUsesCredentials(harness);
   const signInHint = chatGptSignInHint(state, requestedMethod);
   const signInFailure = state?.phase === "failed" ? state.message : null;
   const failure =
@@ -201,29 +200,15 @@ export function HarnessAccount({
     (install?.kind === "offer" ? install.problem : null) ??
     signInFailure;
   const status =
-    active || state?.phase === "cancelled"
+    state !== null && (active || state.phase === "cancelled")
       ? signInHint === null
         ? state.message
         : m(signInHint)
-      : !harness.enabled
-        ? gt`Turned off`
-        : signedIn
-          ? gt`Signed in`
-          : isDiscovering
-            ? gt`Discovering sign-in methods…`
-            : signedOutOfAgent
-              ? gt`Signed out`
-              : needsExternalSetup
-                ? gt`Sign in outside ${{ product: "X Code" }}`
-                : install !== null && install.kind !== "offer"
-                  ? install.status
-                  : isHarnessCheckPending(harness)
-                    ? gt`Checking…`
-                    : !harness.installed
-                      ? gt`Not installed`
-                      : usesCredentials
-                        ? gt`Connect to load models`
-                        : gt`Not signed in`;
+      : signedOutOfAgent && !signedIn && harness.enabled
+        ? gt`Signed out.`
+        : install !== null && install.kind !== "offer" && !signedIn
+          ? install.status
+          : harnessAccountStatus(harness, state, { discovering: isDiscovering }, m);
   // A harness with several sign-in methods picks one from a menu on the same control.
   const methodActions: MenuAction[] = methods.map((method) => ({
     id: `method:${method.id}`,
@@ -320,7 +305,7 @@ export function HarnessAccount({
       ? [
           {
             id: "change",
-            title: gt`Change account`,
+            title: gt`Switch account`,
             image: "person.crop.circle",
             attributes: { disabled: signInDisabled },
             ...(methodActions.length > 1
@@ -360,7 +345,7 @@ export function HarnessAccount({
           ? gt({ context: "verb, installs again after it failed" })`Retry`
           : gt({ context: "verb, installs a harness's program" })`Install`
       }
-      accessibilityLabel={gt`Install ${{ harness: harnessName }} on ${{ environment: environment.label }}`}
+      accessibilityLabel={gt`Install ${{ harness: program }} on ${{ environment: environment.label }}`}
       disabled={installation.error !== null}
       onPress={() => void run(() => startInstall(target))}
     />
@@ -368,7 +353,7 @@ export function HarnessAccount({
     <ControlPill
       variant="pill"
       label={gt`Cancel`}
-      accessibilityLabel={gt`Cancel installing ${{ harness: harnessName }}`}
+      accessibilityLabel={gt`Cancel installing ${{ harness: program }}`}
       onPress={() => {
         const operationId = install.operationId!;
         void run(() => cancelInstall({ environmentId, input: { instanceId, operationId } }));
@@ -445,6 +430,20 @@ export function HarnessAccount({
         />
       </Menu>
     );
+  if (
+    !always &&
+    failure === null &&
+    install === null &&
+    !agentAction &&
+    !canSignOut &&
+    !harnessAccountHasContent(harness, state)
+  ) {
+    return signInKey === null ? null : (
+      <SettingsSection title={title ?? gt`Account`} footer={signInKey.footer}>
+        {signInKey.row}
+      </SettingsSection>
+    );
+  }
   return (
     <SettingsSection
       title={title ?? gt`Account`}
@@ -458,7 +457,7 @@ export function HarnessAccount({
               ? m(CHATGPT_SIGN_OUT_HINT)
               : hasSavedAccounts && canSignIn
                 ? m(CHATGPT_ACCOUNT_HINT)
-                : undefined
+                : signInKey?.footer
       }
     >
       <View
@@ -472,12 +471,9 @@ export function HarnessAccount({
           <HarnessIcon harness={harness.driver} iconUrl={harness.iconUrl} size={22} />
           <HarnessAccountSummary
             key={email}
-            name={name}
-            status={
-              name === harnessName || harness.driver === "acpRegistry"
-                ? status
-                : [harnessName, status].filter(Boolean).join(" · ")
-            }
+            name={always ? name : null}
+            program={name === program ? null : program}
+            status={status}
             email={email}
           />
         </View>
@@ -507,7 +503,7 @@ export function HarnessAccount({
         <Progress
           className="px-4 py-3"
           percent={install.percent ?? undefined}
-          label={gt`Installing ${{ harness: harnessName }}`}
+          label={gt`Installing ${{ harness: program }}`}
         />
       ) : null}
       {agentAction ? (
@@ -643,41 +639,55 @@ export function HarnessAccount({
             />,
           ]
         : null}
+      {active ? null : signInKey?.row}
     </SettingsSection>
   );
 }
 
 function HarnessAccountSummary({
   name,
+  program,
   status,
   email,
 }: {
-  readonly name: string;
+  /** Null where the page is about this harness, and so says its name. */
+  readonly name: string | null;
+  /** What it runs, when its own name doesn't say. */
+  readonly program: string | null;
   readonly status: string | null | undefined;
   readonly email: string | undefined;
 }) {
   const gt = useGT();
   const [revealed, setRevealed] = useState(false);
+  const says = email ? gt`Signed in as ${{ email: revealed ? email : "••••••@••••••" }}` : status;
+  const under = name === null ? program : [program, says].filter(Boolean).join(" · ");
   const content = (
     <>
-      <Text textRole="body" className="text-foreground" numberOfLines={1}>
-        {name}
-      </Text>
       <Text
-        accessibilityLiveRegion="polite"
-        textRole="footnote"
-        className="text-foreground-muted"
-        numberOfLines={1}
+        accessibilityLiveRegion={name === null ? "polite" : "none"}
+        textRole="body"
+        className="text-foreground"
+        numberOfLines={name === null ? 2 : 1}
       >
-        {email ? `${status} · ${revealed ? email : "••••••@••••••"}` : status}
+        {name ?? says}
       </Text>
+      {under ? (
+        <Text
+          accessibilityLiveRegion={name === null ? "none" : "polite"}
+          textRole="footnote"
+          className="text-foreground-muted"
+          numberOfLines={email ? 1 : 2}
+        >
+          {under}
+        </Text>
+      ) : null}
     </>
   );
   if (!email) {
     return (
       <View
         accessible
-        accessibilityLabel={[name, status].filter(Boolean).join(", ")}
+        accessibilityLabel={[name, program, status].filter(Boolean).join(", ")}
         className="min-w-0 shrink grow gap-0.5"
       >
         {content}
@@ -687,7 +697,9 @@ function HarnessAccountSummary({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={[name, status, revealed ? email : null].filter(Boolean).join(", ")}
+      accessibilityLabel={[name, program, status, revealed ? email : null]
+        .filter(Boolean)
+        .join(", ")}
       accessibilityHint={revealed ? gt`Hides the account email` : gt`Reveals the account email`}
       onPress={() => setRevealed((value) => !value)}
       className="min-w-0 shrink grow gap-0.5"

@@ -31,7 +31,6 @@ import {
   textGeneratorForSelection,
 } from "@xcode/contracts/settings";
 import { mSource, msg, type M } from "gt-i18n";
-
 import {
   connectionErrorText,
   connectionStatusTitle,
@@ -41,14 +40,15 @@ import {
 import { thrownErrorMessage } from "./errors/index.ts";
 import { harnessClients } from "./harnessClients.ts";
 import { harnessEnvironmentWithoutNames } from "./harnessEnvironmentVariables.ts";
-import { deriveHarnessSettingsFields } from "./harnessSettingsForm.ts";
-import { getHarnessInstanceSummary, getHarnessVersionLabel } from "./harnessStatus.ts";
+import { deriveHarnessSettingsFields, packageFieldText } from "./harnessSettingsForm.ts";
+import { getHarnessInstanceSummary, installedHarnessVersion } from "./harnessStatus.ts";
 import {
   type AtomCommandResult,
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "./state/runtime.ts";
 import { normalizeHarnessAccentColor } from "./state/harnessInstanceDisplay.ts";
+import type { HarnessSignInKey } from "@xcode/harness-core/client";
 
 export function isHarnessSettingsEnvironmentAvailable(input: {
   readonly connectionPhase: EnvironmentConnectionPhase;
@@ -565,10 +565,10 @@ export function harnessInstanceRemovalPrompt(
 ): { readonly question: string; readonly consequence: string } {
   const instance = explicitInstance ?? { driver };
   const harness = harnessInstanceName(instance);
-  const removed = msg("Its saved settings, including any custom binary path, will be removed.");
+  const removed = msg("Its saved settings, including any custom command, will be removed.");
   if (!isDefault) {
     return {
-      question: resolve(msg`Remove the ${{ harness }} harness instance?`),
+      question: resolve(msg`Remove the ${{ harness }} harness?`),
       consequence: resolve(removed),
     };
   }
@@ -579,7 +579,7 @@ export function harnessInstanceRemovalPrompt(
     consequence: resolve(
       turnsOff
         ? msg(
-            "Its saved settings, including any custom binary path, will be removed. It will also be turned off.",
+            "Its saved settings, including any custom command, will be removed. It will also be turned off.",
           )
         : removed,
     ),
@@ -597,7 +597,48 @@ export function removedInstanceManagedAgent(instance: HarnessInstanceConfig): st
   return readHarnessConfigText(instance.config, "agentId");
 }
 
-/** Everything an instance's settings page shows, from the environment's config. */
+/**
+ * Why a harness's program didn't start, said next to the field that sets it. Null when that field
+ * can't be the reason, where the environment's own message has to do.
+ */
+export function missingHarnessProgram(
+  harness: ServerHarness | undefined,
+  config: unknown,
+  resolve: M = mSource,
+) {
+  if (harness === undefined || harness.installed || harness.driver === "antigravity") return null;
+  if (harness.driver === "codex" && readCodexSetupMode(config) === "managed") return null;
+  if (readHarnessConfigText(config, "serverUrl") !== null) return null;
+  const definition = harnessClients.get(harness.driver);
+  if (definition === undefined) return null;
+  const usual = deriveHarnessSettingsFields(definition, config ?? {}, resolve).find(
+    ({ key }) => key === "binaryPath",
+  )?.placeholder;
+  if (usual === undefined) return null;
+  const configured = readHarnessConfigText(config, "binaryPath") ?? usual;
+  const isUsual = configured === usual;
+  const command = `\`${configured}\``;
+  const usualCommand = `\`${usual}\``;
+  return {
+    title: resolve(msg`Can't start ${{ command }}`),
+    detail: isUsual
+      ? resolve(msg`Install ${{ harness: definition.label }}, or enter the full path to it.`)
+      : resolve(msg`Change the command, or clear it to use ${{ command: usualCommand }}.`),
+    installCommand: isUsual ? definition.installCommand : undefined,
+  };
+}
+
+export const signInKeyText = (key: HarnessSignInKey, resolve: M): HarnessSignInKey => ({
+  ...key,
+  label: packageFieldText(key.label, resolve),
+  action: packageFieldText(key.action, resolve),
+  choice: packageFieldText(key.choice, resolve),
+  placeholder: packageFieldText(key.placeholder, resolve),
+  ...(key.description === undefined
+    ? {}
+    : { description: packageFieldText(key.description, resolve) }),
+});
+
 export function describeHarnessInstance(
   input: {
     readonly config: Pick<ServerConfig, "environment" | "managedPolicy" | "settings">;
@@ -620,8 +661,8 @@ export function describeHarnessInstance(
     projectIds,
     config.environment.capabilities.projectHarnessInstanceOverrides === true,
   );
-  const environmentFields = definition?.environmentFields ?? [];
-  const environmentFieldNames = new Set(environmentFields.map((field) => field.name));
+  const key = definition?.signInKey;
+  const environmentFieldNames = new Set(key === undefined ? [] : [key.name]);
   return {
     row,
     instance,
@@ -644,7 +685,7 @@ export function describeHarnessInstance(
               ? resolve(msg("Overridden for this project"))
               : undefined,
     summary: getHarnessInstanceSummary(harness, enablement.enabled || enablement.mixed, resolve),
-    versionLabel: getHarnessVersionLabel(harness?.version),
+    versionLabel: installedHarnessVersion(harness),
     enableDenial: managedHarnessEnableDenial(managedPolicy, driver),
     locks: managedInstanceLocks(managedPolicy, driver, resolve),
     /** Set when the policy pins this very instance, so it can be neither deleted nor reset. */
@@ -662,7 +703,8 @@ export function describeHarnessInstance(
     hasCommandArguments:
       driver === ACP_REGISTRY_DRIVER &&
       readHarnessConfigText(instance.config, "source") === "local",
-    environmentFields,
+    /** Used in place of a sign-in. */
+    signInKey: key && signInKeyText(key, resolve),
     /** Variables without a dedicated field above. */
     environment: harnessEnvironmentWithoutNames(instance.environment, environmentFieldNames),
     environmentFieldNames,

@@ -3,6 +3,8 @@ import {
   matrixState,
   matrixStateLabel,
   sortMatrixEnvironments,
+  followMatrixRow,
+  matrixPage,
 } from "@xcode/client-runtime/environment-matrix";
 import type { HarnessesEnvironment } from "@xcode/client-runtime/harnesses-matrix";
 import {
@@ -18,7 +20,6 @@ import { type StaticScreenProps, useNavigation } from "@react-navigation/native"
 import { useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-
 import { EnvironmentMachineSymbol } from "../../components/EnvironmentMachineSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import * as Dialog from "../../components/ui/Dialog";
@@ -44,23 +45,9 @@ export function SettingsTextGeneratorRouteScreen({
   const insets = useSafeAreaInsets();
   const showReason = useReasonAlert();
   const { environments, online } = useHarnessAccounts();
-  const rows = buildTextGeneratorRows(environments, m);
-  // An edit changes the key, so the page then follows the generator by its first place.
-  const [page, setPage] = useState({ key: route.params.generatorKey, place: "", name: "" });
-  const placeOf = (row: (typeof rows)[number]) =>
-    `${row.cells[0]!.environment.environmentId}:${row.cells[0]!.id}`;
-  const row =
-    rows.find(({ key }) => key === page.key) ??
-    rows.find(({ cells }) =>
-      cells.some(({ environment, id }) => `${environment.environmentId}:${id}` === page.place),
-    );
-  // Keeps the title while the page slides away after Remove.
-  if (
-    row !== undefined &&
-    (row.key !== page.key || row.name !== page.name || page.place !== placeOf(row))
-  ) {
-    setPage({ key: row.key, name: row.name, place: placeOf(row) });
-  }
+  const [page, setPage] = useState(() => matrixPage(route.params.generatorKey));
+  const { row, page: shown } = followMatrixRow(buildTextGeneratorRows(environments, m), page);
+  if (shown !== page) setPage(shown);
   // Held here, so a dropped connection keeps the open sheet and what was typed in it.
   const [editing, setEditing] = useState<TextGeneratorRow | null>(null);
   const [busy, setBusy] = useState<"test" | "remove" | null>(null);

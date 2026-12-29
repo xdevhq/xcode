@@ -25,7 +25,6 @@ import {
 } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Reanimated, { ReduceMotion, useAnimatedStyle, withTiming } from "react-native-reanimated";
-
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { ListActionRow } from "../../components/ui/ListActionRow";
@@ -101,6 +100,8 @@ export function HarnessModelList(props: {
   readonly note: string;
   readonly canHide: boolean;
   readonly canStar: boolean;
+  /** The models `@` offers in the composer. */
+  readonly mentioned: ReadonlySet<string>;
   /** Whether custom models can be changed, or null where the harness has none. */
   readonly customModels: boolean | null;
   readonly onAdd: () => void;
@@ -109,9 +110,10 @@ export function HarnessModelList(props: {
   readonly onHideAll: (hidden: boolean) => void;
   readonly onHide: (row: ListedModel) => void;
   readonly onStar: (row: ListedModel) => void;
+  readonly onMention: (slug: string, enabled: boolean) => void;
 }) {
   const gt = useGT();
-  const { listing, canHide, canStar, customModels } = props;
+  const { listing, canHide, canStar, mentioned, customModels } = props;
   const { shown, filtering, favoriteCount, builtIn, allBuiltInHidden } = listing;
   const search = listing.filterable
     ? {
@@ -215,12 +217,14 @@ export function HarnessModelList(props: {
       flagMissingReasoning={listing.flagMissingReasoning}
       canHide={canHide}
       canStar={canStar}
+      mentioned={mentioned.has(place.row.model.slug)}
       canEdit={customModels === true}
       canMove={canMove}
       lifted={lifted}
       onEdit={props.onEdit}
       onHide={props.onHide}
       onStar={props.onStar}
+      onMention={props.onMention}
       onMove={props.onMove}
     />
   );
@@ -234,7 +238,16 @@ export function HarnessModelList(props: {
           contentInsetAdjustmentBehavior="automatic"
           contentContainerStyle={{ paddingTop: 16, paddingBottom }}
           data={items}
-          extraData={{ listing, canHide, canStar, customModels, drag, dragged, rowHeight }}
+          extraData={{
+            listing,
+            canHide,
+            canStar,
+            mentioned,
+            customModels,
+            drag,
+            dragged,
+            rowHeight,
+          }}
           estimatedItemSize={rowHeight}
           getItemType={(item) => item.kind}
           keyExtractor={(item) => item.key}
@@ -263,7 +276,7 @@ export function HarnessModelList(props: {
                   {builtIn.length === 0 ? null : (
                     <ListActionRow
                       icon={allBuiltInHidden ? "eye" : "eye.slash"}
-                      label={allBuiltInHidden ? gt`Enable all` : gt`Disable all`}
+                      label={allBuiltInHidden ? gt`Show all` : gt`Hide all`}
                       disabled={!canHide}
                       onPress={() => props.onHideAll(!allBuiltInHidden)}
                     />
@@ -378,6 +391,7 @@ function ModelRow(props: {
   readonly flagMissingReasoning: boolean;
   readonly canHide: boolean;
   readonly canStar: boolean;
+  readonly mentioned: boolean;
   readonly canEdit: boolean;
   readonly canMove: boolean;
   /** Drawn on its own, over the list. */
@@ -385,11 +399,12 @@ function ModelRow(props: {
   readonly onEdit: (slug: string) => void;
   readonly onHide: (row: ListedModel) => void;
   readonly onStar: (row: ListedModel) => void;
+  readonly onMention: (slug: string, enabled: boolean) => void;
   readonly onMove: (slug: string, to: number) => void;
 }) {
   const gt = useGT();
   const m = useMessages();
-  const { place, canStar, canMove, lifted } = props;
+  const { place, canHide, canStar, mentioned, canMove, lifted } = props;
   const { row, index, count } = place;
   const { model, hidden, group } = row;
   const favorite = group === "favorite";
@@ -397,14 +412,14 @@ function ModelRow(props: {
   const topRadius = lifted ? 12 : index === 0 ? LIST_SECTION_RADIUS : 0;
   const bottomRadius = lifted ? 12 : last ? LIST_SECTION_RADIUS : 0;
   const details = [
-    ...(model.name === model.slug ? [] : [model.slug]),
+    ...(model.name.toLowerCase() === model.slug.toLowerCase() ? [] : [model.slug]),
     ...describeModelCapabilities(model, props.flagMissingReasoning, m),
     ...(model.isCustom ? [gt({ context: "badge, user-added model" })`custom`] : []),
   ].join(" · ");
   const moves = canMove ? rowMoves(place) : [];
   // A press that lasted this long was meant as a drag, also when the row never moved.
   const hold = canMove && count > 1 ? { delayLongPress: LONG_PRESS_MS, onLongPress: () => {} } : {};
-  const disabled = model.isCustom ? !props.canEdit : !props.canHide;
+  const disabled = model.isCustom ? !props.canEdit : !canHide;
   return (
     <View
       className="flex-1 flex-row items-center overflow-hidden border-continuous bg-grouped-card"
@@ -435,6 +450,25 @@ function ModelRow(props: {
           name={favorite ? "star.fill" : "star"}
           size={18}
           tintColorClassName={favorite ? "accent-warning-foreground" : "accent-icon-subtle"}
+          type="monochrome"
+        />
+      </Pressable>
+      <Pressable
+        accessibilityRole="switch"
+        accessibilityLabel={gt`Show ${{ name: model.name }} in @ mentions`}
+        accessibilityState={{ checked: mentioned, disabled: !canHide }}
+        disabled={!canHide}
+        onPress={() => props.onMention(model.slug, !mentioned)}
+        {...hold}
+        className={cn(
+          "-ml-3 w-12 items-center justify-center self-stretch active:opacity-60",
+          !canHide && "opacity-45",
+        )}
+      >
+        <SymbolView
+          name="at"
+          size={18}
+          tintColorClassName={mentioned ? "accent-primary" : "accent-icon-subtle"}
           type="monochrome"
         />
       </Pressable>

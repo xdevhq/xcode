@@ -10,7 +10,7 @@ Track token usage, cache hit rates, estimated API-equivalent costs, and pooled s
 Usage aggregates history across Codex, Claude Code, Grok Build, OpenCode, Antigravity, Pi, and Muse Code from your selected environments. Estimates reflect API-equivalent rates (not your subscription bill); **Premium** shows Fast/Ultrafast surcharge, and **Other** shows unsplit harness-reported costs.
 
 - **Cache savings** compare the price of cached input with the full input price. A provider can report the total charge even when those rates are missing. Usage then shows **Unavailable** for savings. A partial amount covers only the cached input with known rates.
-- **Usage access**: X Code reads an agent's local history only for agents you have turned on and allowed. The first time you open Usage, it asks which agents to include; change your answer per agent in **Settings → Harnesses → Usage access**. Grok Build, OpenCode Go, and Antigravity limits, Claude reset credits, and matching Claude limits to your account read the agent's sign-in, so they also wait for this permission.
+- **Show in Usage**: X Code reads an agent's local history only for agents you have turned on and allowed. The first time you open Usage, it asks which agents to include; change your answer per agent with **Show in Usage** in **Settings → Harnesses**. Grok Build, OpenCode Go, and Antigravity limits, Claude reset credits, and matching Claude limits to your account read the agent's sign-in, so they also wait for this permission.
 - **Retention**: Servers keep scanned usage history for **92 days** by default (preserving Claude history after Claude's 30-day cleanup). Change `usageHistoryRetentionDays` in `<xcode-home>/userdata/settings.json` (e.g. `365` or `"unlimited"`; views show up to 90 days).
 - **Legacy Grok Build ACP**: Usage history stays visible for instances previously granted usage access.
 - **Custom data directories**: Honors `CODEX_HOME`, `CLAUDE_CONFIG_DIR`, `GROK_HOME`, `PI_CODING_AGENT_DIR` / `PI_CODING_AGENT_SESSION_DIR`, `OPENCODE_DATA_DIR`, `ANTIGRAVITY_DATA_DIR`, and `XDG_DATA_HOME` (Muse). Use absolute or `~/` paths. Set `XCODEAPP_HOST_ID` to pin a container's host identity.
@@ -60,18 +60,18 @@ xcode-cli usage cost --since 2026-09-01 --until 2026-09-26
 
 The thread details panel's **Usage** section shows the current thread's limits in its header when
 collapsed. Harnesses such as Pi or OpenCode run on another harness's login, so they show no limits
-until you choose whose to show: open **Settings → Harnesses → Usage sources** and set the
-harness's usage limits to that harness.
+until you choose whose to show: select the harness in **Settings → Harnesses** and set its
+**Usage limits**.
 
 ## Connect a CLIProxyAPI hub
 
-Open **Settings → Harnesses → Usage sources → Add hub** (**Add usage source** on mobile), choose the environment, and enter the hub URL and management key. Pools Codex, Claude, and Grok accounts under **Usage → Limits** (including Codex **Use reset**). Configure the harness's endpoint to the same URL if you want threads to display that hub's limits.
+Open **Settings → Harnesses → Usage sources → Add source → CLIProxyAPI hub** (**Add usage source** on mobile), choose the environment, and enter the hub URL and management key. Pools Codex, Claude, and Grok accounts under **Usage → Limits** (including Codex **Use reset**). Configure the harness's endpoint to the same URL if you want threads to display that hub's limits.
 
 If Claude threads run through the hub, also [set it up to keep Claude's prompt cache](./harnesses-claude.md#openrouter-and-local-routers).
 
 ## Connect an HTTP quota source
 
-Open **Settings → Harnesses → Usage sources → Add HTTP source** (**Add usage source** on mobile) with a GET endpoint (and optional bearer token) returning:
+Open **Settings → Harnesses → Usage sources → Add source → HTTP quota source** (**Add usage source** on mobile) with a GET endpoint (and optional bearer token) returning:
 
 ```json
 {
@@ -141,7 +141,7 @@ Return `"version": 2` to also report prepaid balances and spend against a cap. V
 
 ## Run a command as a usage source
 
-When a service has no usage endpoint, write a small program that prints the same JSON (version 1 or 2) to standard output, then open **Settings → Harnesses → Usage sources → Add command source** (**Add usage source** on mobile).
+When a service has no usage endpoint, write a small program that prints the same JSON (version 1 or 2) to standard output, then open **Settings → Harnesses → Usage sources → Add source → Command source** (**Add usage source** on mobile).
 
 - X Code runs the program directly, without a shell, on the environment's server, with one argument per line from the form. It refreshes on the same schedule as other sources. The program gets the server's environment without X Code's own variables, such as `XCODEAPP_*`.
 - The program has 10 seconds to finish and may print up to 1 MiB. A non-zero exit, a timeout, larger output, or invalid JSON shows an error on that source only. The error includes the end of the program's error output, which anyone who can see usage on the environment can read, so never print the token there.

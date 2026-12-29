@@ -15,8 +15,8 @@ export const KiroSettings = makeHarnessSettingsSchema(
     ),
     binaryPath: makeBinaryPathSetting("kiro-cli").pipe(
       Schema.annotateKey({
-        title: "Binary path",
-        description: "Path to the Kiro CLI binary.",
+        title: "Command",
+        description: "Program to run, as a name or a full path.",
         harnessSettingsForm: { placeholder: "kiro-cli", clearWhenEmpty: "omit" },
       }),
     ),

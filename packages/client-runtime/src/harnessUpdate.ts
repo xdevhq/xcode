@@ -4,7 +4,6 @@ import type {
   ServerHarnessVersionAdvisory,
 } from "@xcode/contracts";
 import { type M, mSource, msg } from "gt-i18n";
-
 import { getHarnessVersionLabel } from "./harnessStatus.ts";
 
 const COMPATIBILITY_TITLES = {
@@ -15,7 +14,7 @@ const COMPATIBILITY_TITLES = {
 
 export interface HarnessVersionAdvisory {
   readonly title: string;
-  readonly detail: string;
+  readonly detail: string | null;
   /** Updates it by hand, where X Code knows the command. */
   readonly updateCommand: string | null;
   readonly emphasis: "normal" | "strong";
@@ -90,14 +89,15 @@ export function getHarnessVersionAdvisoryPresentation(
   ) {
     return null;
   }
-  const versionLabel = getHarnessVersionLabel(advisory.latestVersion);
+  const current = getHarnessVersionLabel(advisory.currentVersion);
+  const latest = getHarnessVersionLabel(advisory.latestVersion);
   return {
     title: resolve(msg("Update available")),
+    // The server's own text only says more where X Code can't run the update.
     detail:
-      advisory.message ??
-      (versionLabel
-        ? resolve(msg`Update available: install ${{ version: versionLabel }}.`)
-        : resolve(msg("Update available: install the latest harness version."))),
+      advisory.canUpdate === true && current && latest
+        ? `${current} → ${latest}`
+        : (advisory.message ?? latest),
     updateCommand: advisory.updateCommand,
     emphasis: "normal",
     targetVersion: null,
@@ -161,6 +161,11 @@ export interface HarnessVersionState {
   /** Null when X Code can't change this install itself; the command may still be known. */
   readonly run: { readonly label: string; readonly targetVersion?: string } | null;
 }
+
+export const hasHarnessCompatibilityWarning = (harness: ServerHarness | undefined): boolean => {
+  const status = harness?.compatibilityAdvisory?.status;
+  return status === "graceful" || status === "unsupported" || status === "broken";
+};
 
 /** What a harness's page says about its version, and what it can do about it. */
 export function harnessVersionState(

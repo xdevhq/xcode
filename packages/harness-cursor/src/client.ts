@@ -1,6 +1,5 @@
 import { HarnessDriverKind } from "@xcode/contracts";
 import { defineHarnessClient } from "@xcode/harness-core/client";
-
 import { CursorSettings } from "./settings.ts";
 
 export const cursorClient = defineHarnessClient({
@@ -9,15 +8,13 @@ export const cursorClient = defineHarnessClient({
   modelFamilies: ["Grok "],
   acpRegistryAgentIds: ["cursor", "grok-build"],
   settingsSchema: CursorSettings,
-  environmentFields: [
-    {
-      name: "CURSOR_API_KEY",
-      label: "Grok Build API key",
-      description: "Optional. Overrides browser sign-in for this provider.",
-      placeholder: "Paste API key",
-      sensitive: true,
-    },
-  ],
+  signInKey: {
+    name: "CURSOR_API_KEY",
+    label: "API key",
+    placeholder: "Paste API key",
+    action: "Use API key",
+    choice: "Sign in, or use an API key.",
+  },
   icon: {
     // Cube mark used in the official Grok Build product artwork.
     viewBox: "0 0 466.73 532.09",

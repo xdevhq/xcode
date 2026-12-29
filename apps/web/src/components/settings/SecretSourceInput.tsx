@@ -23,7 +23,6 @@ import {
   VariableIcon,
 } from "lucide-react";
 import { useId, useState, type ComponentProps, type ComponentType, type ReactNode } from "react";
-
 import { useEnvironmentSettings } from "../../hooks/useSettings";
 import { OnePasswordIcon } from "../Icons";
 import { serverEnvironment } from "../../state/server";
@@ -94,9 +93,7 @@ export function SecretSourceSelect(props: {
   const known = value === null || sources.some((source) => source.id === value);
   const title = variables?.selected
     ? variablesLabel
-    : value === null
-      ? gt({ context: "secret source: a value typed in directly" })`Value`
-      : (sources.find((source) => source.id === value)?.label ?? value);
+    : (sources.find((source) => source.id === value)?.label ?? value);
   return (
     <Select
       value={variables?.selected ? VARIABLES : (value ?? STORED_VALUE)}
@@ -109,26 +106,34 @@ export function SecretSourceSelect(props: {
       }
       {...(props.disabled === undefined ? {} : { disabled: props.disabled })}
     >
-      <SelectTrigger
-        size="sm"
-        className="w-auto min-w-0 shrink-0"
-        aria-label={gt`${{ label: props.label }} source`}
-        title={title}
-      >
-        <SelectValue>
-          <SourceIcon
-            icon={
-              variables?.selected
-                ? VariableIcon
-                : value === null
-                  ? TypeIcon
-                  : known
-                    ? OnePasswordIcon
-                    : KeyRoundIcon
-            }
-          />
-        </SelectValue>
-      </SelectTrigger>
+      <SharedTooltipTrigger
+        render={
+          <SelectTrigger
+            size="sm"
+            className="w-auto min-w-0 shrink-0"
+            aria-label={gt`${{ label: props.label }} source`}
+          >
+            <SelectValue>
+              <SourceIcon
+                icon={
+                  variables?.selected
+                    ? VariableIcon
+                    : value === null
+                      ? TypeIcon
+                      : known
+                        ? OnePasswordIcon
+                        : KeyRoundIcon
+                }
+              />
+            </SelectValue>
+          </SelectTrigger>
+        }
+        label={
+          title === null
+            ? gt`Typed in here. Click to read it from somewhere else.`
+            : gt`Read from ${{ source: title }}. Click to change.`
+        }
+      />
       <SelectPopup align="start" alignItemWithTrigger={false}>
         <SelectItem value={STORED_VALUE}>
           <SourceLabel

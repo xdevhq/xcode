@@ -1,15 +1,23 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId, HarnessInstanceId } from "@xcode/contracts";
-import { T, useGT, useMessages } from "gt-react";
-
+import { useGT, useMessages } from "gt-react";
 import { useEnvironmentQuery } from "../../state/query";
 import { harnessesIgnoringCheckedAtAtom, serverEnvironment } from "../../state/server";
 import { Button } from "../ui/button";
 import { WizardFooter, WizardPanel } from "../ui/wizard";
-import { HarnessAuthenticationSection } from "./HarnessAuthenticationSection";
+import { HarnessAuthenticationSection, SignInStatus } from "./HarnessAuthenticationSection";
 import { HarnessSetupSection } from "./HarnessSetupSection";
 import { SettingsGroup } from "./SettingsGroup";
 import { SettingsRow } from "./settingsLayout";
+import {
+  isHarnessSignedIn,
+  isHarnessSignInActive,
+  harnessNames,
+} from "@xcode/client-runtime/harness-sign-in";
+import {
+  isHarnessCheckPending,
+  isHarnessSnapshotHealthy,
+} from "@xcode/client-runtime/state/harness-instance-display";
 
 export function HarnessWizardAuthenticationStep({
   environmentId,
@@ -31,13 +39,22 @@ export function HarnessWizardAuthenticationStep({
     useMessages(),
   );
   const auth = query.data;
-  const active =
-    auth?.phase === "starting" || auth?.phase === "waiting" || auth?.phase === "verifying";
-  const signedIn =
-    harness?.auth.status === "authenticated" ||
-    (harness?.auth.status === "unknown" && auth?.phase === "succeeded");
-  const isDiscovering = !signedIn && !query.error && auth?.methods === undefined;
+  const active = isHarnessSignInActive(auth);
+  const signedIn = harness !== undefined && isHarnessSignedIn(harness, auth);
+  const checking =
+    harness === undefined ||
+    isHarnessCheckPending(harness) ||
+    (harness.installed && !signedIn && !query.error && auth?.methods === undefined);
   const canAuthenticate = (auth?.methods?.length ?? 0) > 0;
+  const needsAccount =
+    harness !== undefined &&
+    !checking &&
+    (canAuthenticate ||
+      active ||
+      signedIn ||
+      harness.auth.status === "unauthenticated" ||
+      !isHarnessSnapshotHealthy(harness));
+  const done = signedIn || (!checking && !needsAccount);
 
   return (
     <>
@@ -52,10 +69,9 @@ export function HarnessWizardAuthenticationStep({
               harness={harness}
               enabled={harness.enabled}
               readOnly={false}
-              onEnable={() => undefined}
               displayName={harness.displayName ?? harness.driver}
             />
-          ) : harness && (canAuthenticate || signedIn) ? (
+          ) : harness && needsAccount ? (
             <HarnessAuthenticationSection
               environmentId={environmentId}
               environmentLabel={environmentLabel}
@@ -65,7 +81,9 @@ export function HarnessWizardAuthenticationStep({
                 setup: {
                   ...harness.setup,
                   canInstall: harness.setup?.canInstall ?? false,
-                  canAuthenticate,
+                  canAuthenticate:
+                    canAuthenticate ||
+                    (auth?.methods === undefined && harness.setup?.canAuthenticate === true),
                 },
               }}
               readOnly={false}
@@ -74,28 +92,11 @@ export function HarnessWizardAuthenticationStep({
             <SettingsRow
               title={gt`Account`}
               description={
-                isDiscovering
-                  ? gt`Discovering sign-in methods…`
-                  : (query.error ??
-                    auth?.message ??
-                    gt`No in-app sign-in advertised. Follow the provider's docs to finish setup.`)
-              }
-              control={
-                isDiscovering ? (
-                  <Button disabled size="sm" variant="outline">
-                    <T>Sign in</T>
-                  </Button>
-                ) : harness?.setup?.documentationUrl ? (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    render={
-                      <a href={harness.setup.documentationUrl} target="_blank" rel="noreferrer" />
-                    }
-                  >
-                    <T>Open docs</T>
-                  </Button>
-                ) : undefined
+                checking ? (
+                  <SignInStatus busy>{gt`Checking how to sign in…`}</SignInStatus>
+                ) : (
+                  gt`No sign-in needed. ${{ harness: harnessNames(harness!).name }} is ready.`
+                )
               }
             />
           )}
@@ -104,11 +105,11 @@ export function HarnessWizardAuthenticationStep({
       <WizardFooter>
         <Button
           size="sm"
-          variant={signedIn ? "default" : "outline"}
+          variant={done ? "default" : "outline"}
           disabled={active}
           onClick={onFinish}
         >
-          {signedIn ? gt`Done` : gt`Skip for now`}
+          {done ? gt`Done` : gt`Skip for now`}
         </Button>
       </WizardFooter>
     </>

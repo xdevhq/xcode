@@ -1,10 +1,9 @@
 import type { HarnessInstanceEnvironmentVariable } from "@xcode/contracts";
 import type { SecretReference } from "@xcode/contracts";
 import { isSecretReference } from "@xcode/contracts";
-import type { HarnessEnvironmentField } from "@xcode/harness-core/client";
 import { mSource, msg, type M } from "gt-i18n";
-
 import { reconcileRowsDraft, type RowsDraft, seedRowsDraft } from "./harnessSettingsForm.ts";
+import type { HarnessSignInKey } from "@xcode/harness-core/client";
 
 type Environment = ReadonlyArray<HarnessInstanceEnvironmentVariable>;
 
@@ -69,7 +68,7 @@ function environmentValuesEqual(
   return left.provider === right.provider && left.reference === right.reference;
 }
 
-function harnessEnvironmentsEqual(left: Environment, right: Environment): boolean {
+export function harnessEnvironmentsEqual(left: Environment, right: Environment): boolean {
   return (
     left.length === right.length &&
     left.every((variable, index) => {
@@ -222,7 +221,7 @@ export function harnessEnvironmentWithoutNames(
 
 export function nextHarnessEnvironmentWithFieldValue(
   environment: Environment | undefined,
-  field: HarnessEnvironmentField,
+  field: Pick<HarnessSignInKey, "name">,
   value: string,
 ): Environment {
   const trimmed = value.trim();
@@ -239,7 +238,7 @@ export function nextHarnessEnvironmentWithFieldValue(
       next.push({
         name: variable.name,
         value: trimmed,
-        sensitive: field.sensitive ?? true,
+        sensitive: true,
       });
     }
   }
@@ -248,7 +247,7 @@ export function nextHarnessEnvironmentWithFieldValue(
     next.push({
       name: field.name,
       value: trimmed,
-      sensitive: field.sensitive ?? true,
+      sensitive: true,
     });
   }
 
@@ -257,7 +256,7 @@ export function nextHarnessEnvironmentWithFieldValue(
 
 export function nextHarnessEnvironmentWithFieldSecret(
   environment: Environment | undefined,
-  field: HarnessEnvironmentField,
+  field: Pick<HarnessSignInKey, "name">,
   secret: SecretReference | undefined,
 ): Environment {
   const others = harnessEnvironmentWithoutNames(environment, new Set([field.name]));

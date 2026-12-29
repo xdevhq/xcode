@@ -3,7 +3,6 @@ import { EnvironmentId, HarnessInstanceId } from "@xcode/contracts";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { useGT } from "gt-react";
-
 import { HarnessSettingsPanel } from "../components/settings/HarnessSettingsPanel";
 import {
   SettingsLoadingNotice,
@@ -37,7 +36,7 @@ function SettingsHarnessesRoute() {
   return (
     <HarnessSettingsPanel
       environmentId={environment.environmentId}
-      {...(target.instanceId ? { instanceId: target.instanceId } : {})}
+      instanceId={target.instanceId}
       projectIds={
         scope.kind === "project" || scope.kind === "checkout"
           ? scope.members
@@ -45,7 +44,6 @@ function SettingsHarnessesRoute() {
               .map((member) => member.id)
           : []
       }
-      scoped
     />
   );
 }

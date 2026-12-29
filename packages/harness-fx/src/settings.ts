@@ -20,8 +20,8 @@ export const FxSettings = makeHarnessSettingsSchema(
     ),
     binaryPath: makeBinaryPathSetting("fx").pipe(
       Schema.annotateKey({
-        title: "Binary path",
-        description: "Path to the fx binary. All fx instances on this machine share its fx login.",
+        title: "Command",
+        description: "Program to run, as a name or a full path.",
         harnessSettingsForm: { placeholder: "fx", clearWhenEmpty: "omit" },
       }),
     ),

@@ -83,7 +83,7 @@ X Code is an open-source control plane for coding agents. It gives the coding ag
 
 ### Harnesses
 
-- [Codex](./harnesses-codex.md) — ChatGPT sign-in, CLI/shadow-home multi-account, image generation, async questions, Daybreak.
+- [Codex](./harnesses-codex.md) — ChatGPT sign-in, multiple CLI accounts, image generation, async questions, Daybreak.
 - [Claude](./harnesses-claude.md) — Multi-account `CLAUDE_CONFIG_DIR`, idle compaction, skills, MCP OAuth, Claude in Chrome, OpenRouter.
 - [Grok Build](./harnesses-grok.md) — SDK sign-in, existing threads, MCP/plugins, and permissions.
 - [Antigravity](./harnesses-antigravity.md) — Managed runtime, Google/Vertex sign-in methods, skills, and quotas.

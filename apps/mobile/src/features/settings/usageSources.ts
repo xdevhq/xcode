@@ -1,10 +1,9 @@
-import { type addUsageSourceTo } from "@xcode/client-runtime/usage-sources";
 import { runAtomCommand } from "@xcode/client-runtime/state/runtime";
-
 import { appAtomRegistry } from "../../state/atom-registry";
 import { serverEnvironment } from "../../state/server";
+import type { saveUsageSource } from "@xcode/client-runtime/usage-sources";
 
-export const updateUsageSources: Parameters<typeof addUsageSourceTo>[3] = (environmentId, patch) =>
+export const updateUsageSources: Parameters<typeof saveUsageSource>[4] = (environmentId, patch) =>
   runAtomCommand(
     appAtomRegistry,
     serverEnvironment.updateSettings,

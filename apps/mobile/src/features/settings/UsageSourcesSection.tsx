@@ -1,7 +1,6 @@
 import { settleFormSave, startFormSave } from "@xcode/client-runtime/environment-form";
 import type { HarnessesEnvironment } from "@xcode/client-runtime/harnesses-matrix";
 import {
-  addUsageSourceTo,
   buildUsageSourceRows,
   hasUsageSourceInput,
   sameSentUsageSource,
@@ -11,12 +10,14 @@ import {
   usageSourceKindLabel,
   usageSourceLock,
   usageSourceView,
+  saveUsageSource,
+  type UsageSourceRow,
+  usageSourceRowNote,
 } from "@xcode/client-runtime/usage-sources";
 import { useNavigation } from "@react-navigation/native";
 import { useGT, useMessages } from "gt-react-native";
 import { useRef, useState } from "react";
 import { Keyboard, View } from "react-native";
-
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import * as Dialog from "../../components/ui/Dialog";
@@ -64,7 +65,7 @@ export function UsageSourcesSection(props: {
               />
             </View>
           )}
-          note={({ kind }) => ({ tone: "muted", text: usageSourceKindLabel(kind, m) })}
+          note={(row) => usageSourceRowNote(row, m)}
           onOpen={({ key }) =>
             pushSettingsPage(navigation, "SettingsUsageSource", { sourceKey: key })
           }
@@ -73,7 +74,7 @@ export function UsageSourcesSection(props: {
             <Text textRole="body" className="px-4 py-3 text-foreground-muted">
               {online.some(({ config }) => config === null)
                 ? gt`Loading…`
-                : gt`No usage sources configured.`}
+                : gt`No usage sources yet`}
             </Text>
           )}
           {online.some((environment) => usageSourceLock(environment) === null) ? (
@@ -86,24 +87,33 @@ export function UsageSourcesSection(props: {
         </EnvironmentMatrix>
       )}
       {adding ? (
-        <AddUsageSourceSheet environments={environments} onClose={() => setAdding(false)} />
+        <UsageSourceSheet
+          environments={environments}
+          editing={null}
+          onClose={() => setAdding(false)}
+        />
       ) : null}
     </>
   );
 }
 
-/** Adds a hub, an HTTP endpoint or a command to one or several environments. */
-function AddUsageSourceSheet(props: {
+/** Adds a hub, an endpoint or a command to one or several environments, or edits it wherever it is. */
+export function UsageSourceSheet(props: {
   readonly environments: ReadonlyArray<HarnessesEnvironment>;
+  readonly editing: UsageSourceRow | null;
   readonly onClose: () => void;
 }) {
   const gt = useGT();
   const m = useMessages();
-  const { environments } = props;
-  const [form, setForm] = useState(() => usageSourceForm(environments));
+  const { environments, editing } = props;
+  const [form, setForm] = useState(() => usageSourceForm(environments, editing));
   const [closed, setClosed] = useState(false);
   const scroll = useRef<SheetFormHandle | null>(null);
-  const { targets, secretSources, problems, source } = usageSourceView(form, environments, m);
+  const { targets, secretSources, problems, storedKey, keyNote, source } = usageSourceView(
+    form,
+    environments,
+    m,
+  );
   const { fixed } = targets;
   const saving = form.choice.saving.size > 0;
   // A save whose reply was lost completes when its environment reconnects and reports the source.
@@ -135,13 +145,13 @@ function AddUsageSourceSheet(props: {
       attempted: true,
       choice: startFormSave(current.choice, targets.chosen),
     }));
-    const { sent, outcome } = await addUsageSourceTo(
+    const { sent, outcome } = await saveUsageSource(
       targets.chosen,
+      form,
       source,
       (environmentId) =>
         appAtomRegistry.get(serverEnvironment.settingsValueAtom(environmentId))?.usageLimitSources,
       updateUsageSources,
-      form.choice.attempt?.draft,
     );
     setForm((current) => ({
       ...current,
@@ -152,7 +162,7 @@ function AddUsageSourceSheet(props: {
   };
   return (
     <Sheet
-      title={gt`Add usage source`}
+      title={editing === null ? gt`Add usage source` : gt`Edit usage source`}
       fullHeight
       open={!done}
       dismissDisabled={saving}
@@ -170,7 +180,7 @@ function AddUsageSourceSheet(props: {
           : undefined
       }
       confirm={{
-        label: gt`Add`,
+        label: editing === null ? gt`Add` : gt`Save`,
         loading: saving,
         disabled: targets.chosen.length === 0 && targets.waiting.length > 0,
         onPress: () => void save(),
@@ -191,36 +201,29 @@ function AddUsageSourceSheet(props: {
             }
           />
         ) : null}
-        <ListSection
-          title={gt`Type`}
-          separated
-          footer={
-            kind === "cliproxy"
-              ? gt`Shows every account the hub pools.`
-              : commandSource
-                ? gt`Runs a program on the environment that prints usage as JSON. It runs without a shell and has 10 seconds to finish.`
-                : gt`Reads an endpoint the environment can reach.`
-          }
-        >
-          <ListChoiceRow
-            label={gt`CLIProxyAPI hub`}
-            selected={kind === "cliproxy"}
-            disabled={fixed}
-            onPress={() => change({ kind: "cliproxy" })}
-          />
-          <ListChoiceRow
-            label={gt`HTTP quota source`}
-            selected={kind === "http"}
-            disabled={fixed}
-            onPress={() => change({ kind: "http" })}
-          />
-          <ListChoiceRow
-            label={gt`Command source`}
-            selected={commandSource}
-            disabled={fixed}
-            onPress={() => change({ kind: "command" })}
-          />
-        </ListSection>
+        {editing === null ? (
+          <ListSection
+            title={gt`Type`}
+            separated
+            footer={
+              kind === "cliproxy"
+                ? gt`Shows every account the hub pools.`
+                : commandSource
+                  ? gt`Runs a program on the environment that prints usage as JSON. It runs without a shell and has 10 seconds to finish.`
+                  : gt`Reads an endpoint the environment can reach.`
+            }
+          >
+            {(["cliproxy", "http", "command"] as const).map((kind) => (
+              <ListChoiceRow
+                key={kind}
+                label={usageSourceKindLabel(kind, m)}
+                selected={form.kind === kind}
+                disabled={fixed}
+                onPress={() => change({ kind })}
+              />
+            ))}
+          </ListSection>
+        ) : null}
         <ListSection separated problem={form.attempted ? problems.get("address") : undefined}>
           {commandSource ? (
             <>
@@ -255,8 +258,8 @@ function AddUsageSourceSheet(props: {
             />
           )}
           <ListInputRow
-            label={gt`Label`}
-            accessibilityLabel={gt`Label (optional)`}
+            label={gt`Name`}
+            accessibilityLabel={gt`Name (optional)`}
             placeholder={gt({ context: "a field that can be left empty" })`Optional`}
             value={form.label}
             disabled={fixed}
@@ -267,12 +270,14 @@ function AddUsageSourceSheet(props: {
           title={keyLabel}
           setting={{
             label: keyLabel,
-            description: commandSource
-              ? gt`Stored on the environment and never returned to the app. The program reads it from XCODE_USAGE_SOURCE_TOKEN.`
-              : gt`Stored on the environment and never returned to the app.`,
+            description:
+              keyNote ??
+              (commandSource
+                ? gt`Stored on the environment and never returned to the app. The program reads it from XCODE_USAGE_SOURCE_TOKEN.`
+                : gt`Stored on the environment and never returned to the app.`),
             placeholder: undefined,
             secret: true,
-            stored: false,
+            stored: storedKey,
           }}
           draft={form.key}
           sources={secretSources}

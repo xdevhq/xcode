@@ -1,7 +1,6 @@
 import type { HarnessInstallState } from "@xcode/contracts";
 import type { ServerHarness } from "@xcode/contracts";
 import { expect, it } from "vite-plus/test";
-
 import { harnessInstallStep, harnessProgram } from "./harnessInstall.ts";
 
 it("follows an install by what the environment reports, until it reports the harness", () => {
@@ -85,6 +84,11 @@ it("offers each action for a downloaded program in one place on the harness's pa
     canRemove: true,
   });
   expect(program(antigravity, behind, true)).toMatchObject({ action: null, canRemove: true });
+  // That it is installed goes without saying: the page has its version.
+  expect(program(antigravity, { ...behind, installedVersion: "1.5.22" })).toMatchObject({
+    status: null,
+    action: "Reinstall Antigravity",
+  });
   // Signing in offers the install. What a broken download left behind can still be removed.
   const missing = { ...antigravity, installed: false, status: "error" } as ServerHarness;
   const broken = { ...behind, phase: "failed", installedVersion: null } as HarnessInstallState;

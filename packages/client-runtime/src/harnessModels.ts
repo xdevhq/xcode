@@ -10,18 +10,21 @@ import type { CustomModelDefinition } from "@xcode/shared/model";
 import { foldSearchText } from "@xcode/shared/path";
 import {
   applyServerSettingsPatch,
+  enabledModelMentions,
   modelFavoriteChanges,
   resolveModelFavoriteSlug,
   resolveModelPreferences,
 } from "@xcode/shared/serverSettings";
 import { type M, type Msg, msg, part, plural } from "gt-i18n";
-
 import { readInstanceCustomModels, supportsCustomModels } from "./customModelEditor.ts";
 import { sortModelsForHarnessInstance } from "./modelOrdering.ts";
 import { isReasoningControl } from "./modelTraits.ts";
 import type { HarnessInstanceDescription } from "./harnessInstanceSettings.ts";
 
 const FILTER_THRESHOLD = 8;
+const FOLD_ROWS = 20;
+// Folding away only a few rows costs a click and saves no space.
+const FOLD_THRESHOLD = 25;
 
 const HARNESS_ALIAS_SLUGS = new Set(["default", "auto"]);
 
@@ -169,6 +172,27 @@ export function listHarnessModels(
 
 export type HarnessModelListing = ReturnType<typeof listHarnessModels>;
 
+/** The first rows of a long list, plus every favorite, custom model and `kept` one further down. */
+export const foldHarnessModels = (
+  rows: ReadonlyArray<ListedModel>,
+  kept: ReadonlySet<string>,
+): ReadonlyArray<ListedModel> =>
+  rows.length <= FOLD_THRESHOLD
+    ? rows
+    : rows.filter(
+        ({ model, group }, index) =>
+          index < FOLD_ROWS || group === "favorite" || model.isCustom || kept.has(model.slug),
+      );
+
+/** What one press hides or shows: only the models the filter leaves, and only those it changes. */
+export function bulkHideModels({ shown, builtIn }: HarnessModelListing) {
+  const reported = new Set(builtIn.map(({ slug }) => slug));
+  const targets = shown.filter(({ model }) => reported.has(model.slug));
+  const visible = targets.filter((row) => !row.hidden);
+  const hidden = visible.length > 0;
+  return { hidden, slugs: (hidden ? visible : targets).map(({ model }) => model.slug) };
+}
+
 /** The order to save with a model moved to `to` within its group, or null when it can't move. */
 export function moveHarnessModel(
   rows: ReadonlyArray<ListedModel>,
@@ -285,6 +309,14 @@ export function harnessModelLists({
   );
   const preferences = harnessModelPreferences[instanceId];
   const customModels = readInstanceCustomModels(description.instance);
+  // Older mobile builds saved a favorite under an alias of its model.
+  const favoriteModels = [
+    ...new Set(
+      favorites
+        .filter((favorite) => favorite.harness === instanceId)
+        .map((favorite) => resolveModelFavoriteSlug(harnesses, favorite)),
+    ),
+  ];
   return {
     driver,
     customModels,
@@ -292,14 +324,9 @@ export function harnessModelLists({
     models: harnessModelsForDisplay(driver, description.harness?.models, customModels),
     hiddenModels: preferences?.hiddenModels ?? [],
     modelOrder: preferences?.modelOrder ?? [],
-    // Older mobile builds saved a favorite under an alias of its model.
-    favoriteModels: [
-      ...new Set(
-        favorites
-          .filter((favorite) => favorite.harness === instanceId)
-          .map((favorite) => resolveModelFavoriteSlug(harnesses, favorite)),
-      ),
-    ],
+    favoriteModels,
+    /** The ones `@` offers in the composer. */
+    mentionedModels: enabledModelMentions(favoriteModels, preferences?.mentions),
   };
 }
 
@@ -328,19 +355,25 @@ export const hideAllQuestion = (count: number, environment: string, resolve: M) 
   title: resolve(
     msg`${plural(
       { count },
-      { one: part`Disable ${{ count }} model?`, other: part`Disable all ${{ count }} models?` },
+      { one: part`Hide ${{ count }} model?`, other: part`Hide all ${{ count }} models?` },
     )}`,
   ),
   message: resolve(
     msg`They leave the model picker on ${{ environment }}. Which ones you had hidden before isn't kept.`,
   ),
-  confirmText: resolve(msg("Disable all")),
+  confirmText: resolve(msg("Hide all")),
 });
 
 export const orderModelsPatch = (
   harness: HarnessInstanceId,
   modelOrder: ReadonlyArray<string>,
 ): ServerSettingsPatch => ({ setHarnessModelOrder: { harness, modelOrder } });
+
+export const mentionModelPatch = (
+  harness: HarnessInstanceId,
+  model: string,
+  enabled: boolean,
+): ServerSettingsPatch => ({ setModelMentions: [{ harness, model, enabled }] });
 
 export const favoriteModelPatch = (
   settings: Pick<ServerSettings, "favorites">,

@@ -1,273 +1,144 @@
-import { getHarnessClient } from "@xcode/client-runtime/harness-clients";
 import {
   usageSourceKindLabel,
   usageSourceName,
   usageSourceTarget,
+  type UsageSourceKind,
 } from "@xcode/client-runtime/usage-sources";
-import {
-  type EnvironmentId,
-  type ServerHarness,
-  type UnifiedSettings,
-  type UsageLimitSourceConfig,
-  UsageLimitSourceId,
-} from "@xcode/contracts";
-import { reportsOwnUsageLimits } from "@xcode/shared/usageLimits";
+import { type EnvironmentId, type UnifiedSettings, UsageLimitSourceId } from "@xcode/contracts";
 import { T, useGT, Var, useMessages } from "gt-react";
-import { PlusIcon } from "lucide-react";
+import { LinkIcon, NetworkIcon, PlusIcon, SquareTerminalIcon } from "lucide-react";
 import { useState } from "react";
-
 import { useUpdateEnvironmentSettings } from "../../hooks/useSettings";
-import { textDirection } from "../../textDirection";
-import {
-  AlertDialog,
-  AlertDialogClose,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogPopup,
-  AlertDialogTitle,
-} from "../ui/alert-dialog";
 import { Button } from "../ui/button";
-import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
-import { AddUsageLimitSourceDialog } from "./AddUsageLimitSourceDialog";
+import { UsageLimitSourceDialog, type UsageSourceTarget } from "./AddUsageLimitSourceDialog";
 import { useSearchableSetting } from "./settingsSearch";
 import { SettingsRow, SettingsSection } from "./settingsLayout";
+import { useServerConfigs } from "../../state/entities";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
+import {
+  RemoveSettingsItemDialog,
+  SettingsItemRow,
+  useSaveEnvironmentSettings,
+} from "./SettingsItemRow";
 
+const KIND_ICONS = { cliproxy: NetworkIcon, http: LinkIcon, command: SquareTerminalIcon };
+
+/** Rows that list, add, edit, and remove the places one environment reads usage limits from. */
 export function UsageHarnessSettings({
   environmentId,
   environmentLabel,
   sources,
-  limitMappings,
-  harnesses,
   readOnly,
 }: {
   readonly environmentId: EnvironmentId;
   readonly environmentLabel: string;
   readonly sources: UnifiedSettings["usageLimitSources"];
-  /** Null when the server predates usage limit mappings. */
-  readonly limitMappings: UnifiedSettings["usageLimitMappings"] | null;
-  readonly harnesses: readonly ServerHarness[];
   readonly readOnly: boolean;
 }) {
   const gt = useGT();
   const m = useMessages();
   const searchableSetting = useSearchableSetting();
   const updateSettings = useUpdateEnvironmentSettings(environmentId);
-  const [adding, setAdding] = useState<UsageLimitSourceConfig["kind"] | null>(null);
-  const [editing, setEditing] = useState<UsageLimitSourceId | null>(null);
-  const editingConfig = editing === null ? undefined : sources[editing];
-  const entries = Object.entries(sources);
+  const saveSettings = useSaveEnvironmentSettings(environmentId);
+  const readings = useServerConfigs().get(environmentId)?.usageLimitSources;
+  const [editing, setEditing] = useState<UsageSourceTarget | null>(null);
+  const [removing, setRemoving] = useState<{
+    readonly id: UsageLimitSourceId;
+    readonly name: string;
+  } | null>(null);
+  const kinds: ReadonlyArray<{ readonly kind: UsageSourceKind; readonly description: string }> = [
+    { kind: "cliproxy", description: gt`Limits of every account a hub pools` },
+    { kind: "http", description: gt`Limits your own endpoint reports as JSON` },
+    { kind: "command", description: gt`Limits a program on this environment prints as JSON` },
+  ];
 
   return (
     <>
       <SettingsSection
         {...searchableSetting("usage-sources")}
+        description={gt`Other places to read subscription limits from. They show in Usage → Limits.`}
         headerAction={
           !readOnly ? (
-            <div className="flex flex-wrap justify-end gap-2">
-              <Button size="xs" variant="outline" onClick={() => setAdding("cliproxy")}>
+            <Menu>
+              <MenuTrigger render={<Button size="xs" variant="outline" />}>
                 <PlusIcon className="size-3" aria-hidden />
-                <T>Add hub</T>
-              </Button>
-              <Button size="xs" variant="outline" onClick={() => setAdding("http")}>
-                <PlusIcon className="size-3" aria-hidden />
-                <T>Add HTTP source</T>
-              </Button>
-              <Button size="xs" variant="outline" onClick={() => setAdding("command")}>
-                <PlusIcon className="size-3" aria-hidden />
-                <T>Add command source</T>
-              </Button>
-            </div>
+                <T>Add source</T>
+              </MenuTrigger>
+              <MenuPopup align="end">
+                {kinds.map(({ kind, description }) => {
+                  const Icon = KIND_ICONS[kind];
+                  return (
+                    <MenuItem key={kind} onClick={() => setEditing({ kind, saved: null })}>
+                      <Icon aria-hidden />
+                      <span className="grid py-0.5">
+                        <span>{usageSourceKindLabel(kind, m)}</span>
+                        <span className="text-xs text-muted-foreground">{description}</span>
+                      </span>
+                    </MenuItem>
+                  );
+                })}
+              </MenuPopup>
+            </Menu>
           ) : null
         }
       >
-        {limitMappings !== null ? (
-          <UsageLimitMappingRows
-            harnesses={harnesses}
-            mappings={limitMappings}
-            readOnly={readOnly}
-            onChange={(instanceId, value) =>
-              updateSettings({ usageLimitMappings: { [instanceId]: value } })
-            }
-          />
+        {Object.keys(sources).length === 0 ? (
+          <SettingsRow title={gt`No usage sources yet`} />
         ) : null}
-        {entries.length === 0 ? (
-          <SettingsRow title={gt`No usage sources configured.`} />
-        ) : (
-          entries.map(([id, source]) => {
-            const kindLabel = usageSourceKindLabel(source.kind, m);
-            const target = usageSourceTarget(source);
-            const label = usageSourceName(source);
-            return (
-              <SettingsRow
-                key={id}
-                title={
-                  <span dir={label === source.url ? undefined : textDirection(label)}>{label}</span>
-                }
-                description={
-                  <span className="break-all">
-                    {source.enabled ? kindLabel : gt`${{ name: kindLabel }} · Disabled`}
-                    {label !== target ? ` · ${target}` : ""}
-                  </span>
-                }
-                control={
-                  !readOnly ? (
-                    <div className="flex gap-1">
-                      <Button
-                        size="xs"
-                        variant="ghost"
-                        onClick={() => setEditing(UsageLimitSourceId.make(id))}
-                      >
-                        <T>Edit</T>
-                      </Button>
-                      <RemoveUsageProviderButton
-                        label={label}
-                        onConfirm={() => updateSettings({ usageLimitSources: { [id]: null } })}
-                      />
-                    </div>
-                  ) : null
-                }
-              />
-            );
-          })
-        )}
+        {Object.entries(sources).map(([key, source]) => {
+          const id = UsageLimitSourceId.make(key);
+          const name = usageSourceName(source);
+          const Icon = KIND_ICONS[source.kind];
+          return (
+            <SettingsItemRow
+              key={id}
+              environmentId={environmentId}
+              settingPath={`usageLimitSources.${id}`}
+              icon={<Icon aria-hidden />}
+              name={name}
+              detail={
+                <>
+                  {usageSourceKindLabel(source.kind, m)} ·{" "}
+                  <bdi dir="ltr">{usageSourceTarget(source)}</bdi>
+                </>
+              }
+              problem={
+                source.enabled ? readings?.find((reading) => reading.id === id)?.error : undefined
+              }
+              enabled={source.enabled}
+              readOnly={readOnly}
+              onEnabledChange={(enabled) =>
+                updateSettings({ usageLimitSources: { [id]: { ...source, enabled } } })
+              }
+              onEdit={() => setEditing({ kind: source.kind, saved: { id, source } })}
+              onRemove={() => setRemoving({ id, name })}
+            />
+          );
+        })}
       </SettingsSection>
-      {editing !== null && editingConfig && !readOnly ? (
-        <AddUsageLimitSourceDialog
-          open
-          existing={{ id: editing, config: editingConfig }}
-          onOpenChange={(open) => {
-            if (!open) setEditing(null);
-          }}
+      {editing !== null && !readOnly ? (
+        <UsageLimitSourceDialog
+          target={editing}
           environmentId={environmentId}
           environmentLabel={environmentLabel}
           sources={sources}
+          // A save that finishes after another dialog opened leaves that one open.
+          onClose={() => setEditing((current) => (current === editing ? null : current))}
         />
       ) : null}
-      {adding && !readOnly ? (
-        <AddUsageLimitSourceDialog
-          open
-          kind={adding}
-          onOpenChange={(open) => {
-            if (!open) setAdding(null);
-          }}
-          environmentId={environmentId}
-          environmentLabel={environmentLabel}
-          sources={sources}
+      {removing !== null && !readOnly ? (
+        <RemoveSettingsItemDialog
+          name={removing.name}
+          description={
+            <T>
+              Its limits no longer show in Usage. Any key stored on <Var>{environmentLabel}</Var> is
+              deleted.
+            </T>
+          }
+          onRemove={() => saveSettings({ usageLimitSources: { [removing.id]: null } })}
+          onClose={() => setRemoving((current) => (current === removing ? null : current))}
         />
       ) : null}
     </>
   );
-}
-
-function RemoveUsageProviderButton({
-  label,
-  onConfirm,
-}: {
-  readonly label: string;
-  readonly onConfirm: () => void;
-}) {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <Button size="xs" variant="ghost" onClick={() => setOpen(true)}>
-        <T>Remove</T>
-      </Button>
-      <AlertDialog open={open} onOpenChange={setOpen}>
-        <AlertDialogPopup>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              <T>
-                Remove <Var>{label}</Var>?
-              </T>
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              <T>The saved connection and its credentials are removed from this environment.</T>
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogClose render={<Button variant="outline" />}>
-              <T>Cancel</T>
-            </AlertDialogClose>
-            <Button
-              variant="destructive"
-              onClick={() => {
-                setOpen(false);
-                onConfirm();
-              }}
-            >
-              <T>Remove</T>
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogPopup>
-      </AlertDialog>
-    </>
-  );
-}
-
-const UNMAPPED = "unmapped";
-
-function driverLabel(driver: string): string {
-  return getHarnessClient(driver)?.label ?? driver;
-}
-
-/** Universal harnesses run on another provider's login; this picks whose limits they show. */
-function UsageLimitMappingRows({
-  harnesses,
-  mappings,
-  readOnly,
-  onChange,
-}: {
-  readonly harnesses: readonly ServerHarness[];
-  readonly mappings: UnifiedSettings["usageLimitMappings"];
-  readonly readOnly: boolean;
-  readonly onChange: (instanceId: string, value: string | null) => void;
-}) {
-  const gt = useGT();
-  const universalHarnesses = harnesses.filter(
-    (harness) => harness.enabled && !reportsOwnUsageLimits(harness),
-  );
-  const targets = [
-    ...new Set(harnesses.filter(reportsOwnUsageLimits).map((harness) => harness.driver)),
-  ];
-  const label = (value: string) =>
-    value === UNMAPPED ? gt`Don't show limits` : driverLabel(value);
-  return universalHarnesses.map((harness) => {
-    const value = mappings[harness.instanceId] ?? UNMAPPED;
-    const options = [
-      UNMAPPED,
-      ...targets,
-      // A saved provider that is now disabled stays selectable rather than vanishing.
-      ...(value === UNMAPPED || targets.some((target) => target === value) ? [] : [value]),
-    ];
-    const name = harness.displayName?.trim() || driverLabel(harness.driver);
-    return (
-      <SettingsRow
-        key={harness.instanceId}
-        title={gt`${{ name }} usage limits`}
-        description={gt`Whose plan limits this harness shows in thread details.`}
-        control={
-          <Select
-            value={value}
-            disabled={readOnly}
-            onValueChange={(next) => {
-              if (typeof next !== "string" || next === value) return;
-              onChange(harness.instanceId, next === UNMAPPED ? null : next);
-            }}
-          >
-            <SelectTrigger size="sm" aria-label={gt`${{ name }} usage limits`}>
-              <SelectValue>{(selected: string) => label(selected)}</SelectValue>
-            </SelectTrigger>
-            <SelectPopup align="end" alignItemWithTrigger={false}>
-              {options.map((option) => (
-                <SelectItem key={option} value={option}>
-                  {label(option)}
-                </SelectItem>
-              ))}
-            </SelectPopup>
-          </Select>
-        }
-      />
-    );
-  });
 }

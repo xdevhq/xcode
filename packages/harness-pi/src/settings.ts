@@ -15,8 +15,8 @@ export const PiSettings = makeHarnessSettingsSchema(
     ),
     binaryPath: makeBinaryPathSetting("pi").pipe(
       Schema.annotateKey({
-        title: "Binary path",
-        description: "Path to the Pi coding agent binary.",
+        title: "Command",
+        description: "Program to run, as a name or a full path.",
         harnessSettingsForm: { placeholder: "pi", clearWhenEmpty: "omit" },
       }),
     ),
@@ -24,7 +24,7 @@ export const PiSettings = makeHarnessSettingsSchema(
       Schema.withDecodingDefault(Effect.succeed("")),
       Schema.annotateKey({
         title: "Launch arguments",
-        description: "Additional CLI arguments passed to pi --mode rpc on session start.",
+        description: "Extra arguments for pi --mode rpc.",
         harnessSettingsForm: { clearWhenEmpty: "omit" },
       }),
     ),

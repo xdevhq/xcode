@@ -2,7 +2,6 @@ import type { HarnessInstanceConfig, HarnessInstanceEnvironmentVariable } from "
 import type { SecretReference } from "@xcode/contracts";
 import { isSecretReference } from "@xcode/contracts";
 import { mSource, msg, type M } from "gt-i18n";
-
 import {
   editHarnessEnvironmentVariable,
   environmentVariableIssueText,
@@ -61,43 +60,42 @@ export function harnessConfigSecret(
   };
 }
 
-export const harnessSetupSecrets = ({
-  environmentFields,
+/** The key a harness can use in place of a sign-in, whose row offers it until it is set. */
+export const providerSignInSecret = ({
+  signInKey: key,
   instance,
   locks,
-}: HarnessInstanceDescription): ReadonlyArray<HarnessSecretSetting> =>
-  environmentFields.map((field) => {
-    const variable = instance.environment?.find((candidate) => candidate.name === field.name);
-    const secret = field.sensitive !== false;
-    const text = typeof variable?.value === "string" ? variable.value : "";
-    return {
-      id: `environment.${field.name}`,
-      label: field.label,
-      description: field.description,
-      placeholder: field.placeholder,
-      secret,
-      saved: isSecretReference(variable?.value) ? variable.value : secret ? undefined : text,
-      stored: variable?.valueRedacted === true || (secret && text !== ""),
-      acceptsReference: secret,
-      managedReason:
-        locks?.wholeEnvironment || locks?.environmentNames.has(field.name)
-          ? locks.reason
-          : undefined,
-      save: (value) =>
-        withHarnessEnvironment(
-          instance,
-          typeof value === "string"
-            ? nextHarnessEnvironmentWithFieldValue(instance.environment, field, value)
-            : nextHarnessEnvironmentWithFieldSecret(instance.environment, field, value),
-        ),
-    };
-  });
+}: HarnessInstanceDescription): (HarnessSecretSetting & { readonly action: string }) | null => {
+  if (key === undefined) return null;
+  const value = instance.environment?.find((candidate) => candidate.name === key.name);
+  return {
+    id: `environment.${key.name}`,
+    label: key.label,
+    action: key.action,
+    description: key.description,
+    placeholder: key.placeholder,
+    secret: true,
+    saved: isSecretReference(value?.value) ? value.value : undefined,
+    stored:
+      value?.valueRedacted === true || (typeof value?.value === "string" && value.value !== ""),
+    acceptsReference: true,
+    managedReason:
+      locks?.wholeEnvironment || locks?.environmentNames.has(key.name) ? locks.reason : undefined,
+    save: (next) =>
+      withHarnessEnvironment(
+        instance,
+        typeof next === "string"
+          ? nextHarnessEnvironmentWithFieldValue(instance.environment, key, next)
+          : nextHarnessEnvironmentWithFieldSecret(instance.environment, key, next),
+      ),
+  };
+};
 
 /** Every secret of the instance, for a form that outlives the description it was opened from. */
 export const harnessSecretSettings = (
   description: HarnessInstanceDescription,
 ): ReadonlyArray<HarnessSecretSetting> => [
-  ...harnessSetupSecrets(description),
+  ...[providerSignInSecret(description)].filter((setting) => setting !== null),
   ...description.configFields
     .filter((field) => field.secret === true)
     .map((field) => harnessConfigSecret(description, field)),

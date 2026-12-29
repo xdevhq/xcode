@@ -25,7 +25,6 @@ import type { CustomModelDefinition } from "@xcode/shared/model";
 import { type Msg, useGT, useMessages } from "gt-react-native";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Keyboard, View } from "react-native";
-
 import * as Dialog from "../../components/ui/Dialog";
 import { ListActionRow } from "../../components/ui/ListActionRow";
 import { ListChoiceRow } from "../../components/ui/ListChoiceRow";
@@ -110,7 +109,7 @@ export function CustomModelSheet(props: {
     setSaving(false);
     if (!saved) {
       const text = error ?? gt`The connection dropped before this finished.`;
-      if (left.current) Dialog.alert(gt`Could not update harness instance`, text);
+      if (left.current) Dialog.alert(gt`Could not save harness settings`, text);
       else fail({ kind: "problem", field: "form", text });
     }
     return saved;

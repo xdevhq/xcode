@@ -40,7 +40,6 @@ import { useGT, useMessages } from "gt-react-native";
 import { type ReactNode, type RefObject, useRef, useState } from "react";
 import { Keyboard, type ScrollViewInstance, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-
 import { AppText as Text } from "../../components/ui/AppText";
 import * as Dialog from "../../components/ui/Dialog";
 import type { AppBarConfirm } from "../../components/ui/AppBar.types";
@@ -61,7 +60,7 @@ import { SettingsSwitchRow } from "./components/SettingsSwitchRow";
 import {
   HarnessConfigSections,
   HarnessEnvironmentSection,
-  HarnessSetupSections,
+  harnessSignInKeyRow,
 } from "./HarnessFields";
 import { HarnessModelsRow } from "./HarnessModelsRow";
 import { HarnessSecretSheet, HarnessVariableSheet } from "./HarnessSecretSheets";
@@ -69,9 +68,10 @@ import { useSettingsEnvironmentFilter, type SettingsTarget } from "./settings-en
 import { leaveSettingsPage, pushSettingsPage } from "./settings-navigation";
 import { HarnessAccount } from "./HarnessAccount";
 import { HarnessProgramSection, HarnessVersionSection } from "./HarnessProgram";
-import { HarnessUsageAccess } from "./HarnessUsageAccess";
+import { HarnessUsageAccess, HarnessUsageLimits } from "./HarnessUsageAccess";
 import { useHarnessInstanceEditor } from "./useHarnessInstanceEditor";
 import { ColorRow } from "../../components/ui/ColorRow";
+import { HarnessStatusDot } from "./components/HarnessStatusDot";
 
 export function SettingsHarnessRouteScreen({
   route,
@@ -252,7 +252,7 @@ function HarnessDetail(props: {
     return (
       <HarnessPage title={gt`Harness`} guarded={hasHarnessDraft(draft)}>
         <Text className="px-2 text-foreground-muted">
-          {gt`This harness instance is no longer available on this device.`}
+          {gt`This harness is no longer available on this device.`}
         </Text>
       </HarnessPage>
     );
@@ -343,7 +343,12 @@ function HarnessDetail(props: {
   const { enablementNote, enableDenial, enablement } = description;
   // Off in some checkouts only: the switch can still turn off the rest.
   const denied = !enablement.enabled && !enablement.mixed && enableDenial !== undefined;
-  const status = harnessPageStatus(harness, enablement, m);
+  const status = harnessPageStatus(harness, enablement, instance.config, m);
+  const signInKey = harnessSignInKeyRow({
+    description,
+    disabled,
+    onOpenSecret: ({ id }) => setSheet({ kind: "secret", id }),
+  });
   const restartNotice =
     harness && enablement.enabled && !isHarnessUpdateActive(harness)
       ? getHarnessRestartNotice(harness)
@@ -381,9 +386,14 @@ function HarnessDetail(props: {
       >
         <SettingsSection title={environment.label} separated footer={footer || undefined}>
           {status.full === null ? (
-            <ListRowLayout label={status.text} detail={description.versionLabel ?? undefined} />
+            <ListRowLayout
+              mark={<HarnessStatusDot tone={status.dot} />}
+              label={status.text}
+              detail={description.versionLabel ?? undefined}
+            />
           ) : (
             <ListRow
+              mark={<HarnessStatusDot tone={status.dot} />}
               label={status.text}
               detail={description.versionLabel ?? undefined}
               problem={status.line ?? undefined}
@@ -423,28 +433,13 @@ function HarnessDetail(props: {
             locked={locked}
           />
         ) : null}
-        <SettingsSection title={gt`Appearance`} separated>
-          <ListInputRow
-            label={gt`Name`}
-            accessibilityLabel={gt`Display name`}
-            placeholder={description.definition?.label ?? gt`Instance label`}
-            value={draft.texts.displayName ?? savedHarnessText(instance, "displayName")}
-            keyboard="verbatim"
-            disabled={textLocked}
-            onChangeText={(text) => changeText("displayName", text)}
-          />
-          <ColorRow
-            label={gt`Accent color`}
-            value={color}
-            canClear
-            disabled={disabled}
-            saves
-            onPick={pickColor}
-          />
-        </SettingsSection>
         {!locked && harness && canManageHarnessAccount(harness) ? (
-          <HarnessAccount environment={environment} harness={harness} />
-        ) : null}
+          <HarnessAccount environment={environment} harness={harness} signInKey={signInKey} />
+        ) : signInKey === null ? null : (
+          <SettingsSection title={gt`Account`} footer={signInKey.footer}>
+            {signInKey.row}
+          </SettingsSection>
+        )}
         {codexSwitch === null ? null : (
           <SettingsSection title={codexSwitch.title} footer={codexSwitch.description}>
             <ListActionRow
@@ -460,6 +455,12 @@ function HarnessDetail(props: {
           instance={instance}
           disabled={disabled}
           onApply={(next) => void saveNow(next)}
+        />
+        <HarnessUsageLimits
+          environment={environment}
+          harness={harness}
+          harnesses={harnesses}
+          disabled={disabled}
         />
         {harness?.nativeSessions?.canList === true ? (
           <SettingsSection>
@@ -485,12 +486,6 @@ function HarnessDetail(props: {
             locked={locked}
           />
         )}
-        <HarnessSetupSections
-          description={description}
-          locked={locked}
-          disabled={disabled}
-          onOpenSecret={({ id }) => setSheet({ kind: "secret", id })}
-        />
         {managedCodex ? (
           <HarnessProgramSection
             environment={environment}
@@ -504,7 +499,7 @@ function HarnessDetail(props: {
             title={gt`Runtime`}
             footer={
               (row.driver === "grok" ? harness?.unavailableReason : undefined) ??
-              gt`This instance uses ${{ driver: String(row.driver) }}, which is not available in this build. Its configuration is preserved.`
+              gt`This harness uses ${{ driver: String(row.driver) }}, which this version of X Code doesn't include. Its settings are kept.`
             }
           >
             <ListRowLayout label={gt`Driver`} detail={String(row.driver)} />
@@ -535,12 +530,31 @@ function HarnessDetail(props: {
           disabled={disabled}
           onOpenVariable={(variable) => setSheet({ kind: "variable", name: variable })}
         />
+        <SettingsSection title={gt`Appearance`} separated>
+          <ListInputRow
+            label={gt`Name`}
+            accessibilityLabel={gt`Display name`}
+            placeholder={description.definition?.label ?? gt`Harness name`}
+            value={draft.texts.displayName ?? savedHarnessText(instance, "displayName")}
+            keyboard="verbatim"
+            disabled={textLocked}
+            onChangeText={(text) => changeText("displayName", text)}
+          />
+          <ColorRow
+            label={gt`Accent color`}
+            value={color}
+            canClear
+            disabled={disabled}
+            saves
+            onPick={pickColor}
+          />
+        </SettingsSection>
         {row.isDefault && row.explicitInstance === undefined ? null : (
           <SettingsSection footer={description.removalDenial}>
             <ListActionRow
               icon={row.isDefault ? "arrow.uturn.backward" : "trash"}
               tone="danger"
-              label={row.isDefault ? gt`Reset to defaults` : gt`Delete harness`}
+              label={row.isDefault ? gt`Reset to defaults` : gt`Remove harness`}
               disabled={disabled || description.removalDenial !== undefined}
               onPress={confirmRemoval}
             />

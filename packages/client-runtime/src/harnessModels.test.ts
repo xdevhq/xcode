@@ -3,7 +3,6 @@ import type { ServerHarnessModel } from "@xcode/contracts";
 import { DEFAULT_SERVER_SETTINGS } from "@xcode/contracts/settings";
 import { applyServerSettingsPatch, resolveModelPreferences } from "@xcode/shared/serverSettings";
 import { describe, expect, it } from "vite-plus/test";
-
 import {
   forgetModelPatch,
   hideModelsPatch,
@@ -11,6 +10,8 @@ import {
   moveHarnessModel,
   outstandingModelWrites,
   settleModelWrite,
+  bulkHideModels,
+  foldHarnessModels,
 } from "./harnessModels.ts";
 
 const model = (slug: string, isCustom = false): ServerHarnessModel => ({
@@ -57,6 +58,32 @@ describe("harness models", () => {
       "",
     );
     expect(moveHarnessModel(held.rows, "a", 2)).toEqual(["b", "c", "a"]);
+  });
+
+  it("hides only what the filter leaves, and never folds away favorites or custom models", () => {
+    const lists = {
+      driver: HarnessDriverKind.make("codex"),
+      models: [
+        ...Array.from({ length: 40 }, (_, index) => model(`m${index}`)),
+        model("m-mine", true),
+      ],
+      hiddenModels: ["m31"],
+      favoriteModels: ["m39", "m-gone"],
+      modelOrder: [],
+    };
+    expect(bulkHideModels(listHarnessModels(lists, new Map(), "m3"))).toEqual({
+      hidden: true,
+      slugs: ["m39", "m3", "m30", "m32", "m33", "m34", "m35", "m36", "m37", "m38"],
+    });
+    expect(bulkHideModels(listHarnessModels(lists, new Map(), "m31"))).toEqual({
+      hidden: false,
+      slugs: ["m31"],
+    });
+
+    const { rows } = listHarnessModels(lists, new Map(), "");
+    const folded = foldHarnessModels(rows, new Set(["m30"])).map(({ model: { slug } }) => slug);
+    expect(folded).toHaveLength(22);
+    expect(folded).toEqual(expect.arrayContaining(["m39", "m-gone", "m30", "m-mine"]));
   });
 
   it("shows a change until the settings that follow its reply, and takes back a failed one", () => {

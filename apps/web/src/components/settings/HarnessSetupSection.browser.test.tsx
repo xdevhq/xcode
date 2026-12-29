@@ -8,8 +8,8 @@ import {
 } from "@xcode/contracts";
 import { userEvent } from "vite-plus/test/browser";
 import { describe, expect, it, vi } from "vite-plus/test";
-
 import { act, render } from "../../../test/render";
+import { HarnessSetupSection } from "./HarnessSetupSection";
 
 const setup = vi.hoisted(() => ({
   auth: null as HarnessAuthState | null,
@@ -78,8 +78,6 @@ vi.mock(import("../../localApi"), async (original) => ({
   ensureLocalApi: () => ({ dialogs: { confirm: setup.confirm } }) as never,
 }));
 
-import { HarnessSetupSection } from "./HarnessSetupSection";
-
 const environmentId = EnvironmentId.make("remote-google");
 const instanceId = HarnessInstanceId.make("antigravity_work");
 const harness: ServerHarness = {
@@ -126,7 +124,6 @@ function section(options: SectionOptions = {}) {
       binaryPath={options.binaryPath}
       enabled={options.enabled ?? true}
       readOnly={options.readOnly ?? false}
-      onEnable={vi.fn()}
       displayName="Antigravity"
       managedRuntime
     />

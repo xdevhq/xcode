@@ -15,7 +15,6 @@ import {
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { type M, msg, type Msg, part, plural } from "gt-i18n";
-
 import type {
   EnvironmentPresentation,
   EnvironmentServerConfig,
@@ -27,6 +26,7 @@ import {
   type MatrixState,
   matrixStateLabel,
   needsAttention,
+  type MatrixAside,
 } from "./environmentMatrix.ts";
 import { harnessClients } from "./harnessClients.ts";
 import {
@@ -38,12 +38,17 @@ import {
   resolveHarnessInstanceEnablement,
   selectedProjectIds,
 } from "./harnessInstanceSettings.ts";
-import { getHarnessStatusKey } from "./harnessStatus.ts";
+import {
+  getHarnessStatusKey,
+  installedHarnessVersion,
+  harnessStatusTone,
+} from "./harnessStatus.ts";
 import {
   isHarnessCheckPending,
   normalizeHarnessAccentColor,
   resolveHarnessInstanceDisplayName,
 } from "./state/harnessInstanceDisplay.ts";
+import { hasHarnessCompatibilityWarning, harnessVersionState } from "./harnessUpdate.ts";
 
 export interface HarnessesEnvironment extends MatrixEnvironment {
   /** Null while offline, or until its config arrives. */
@@ -103,6 +108,8 @@ export interface HarnessCell {
   /** The selected project's checkouts there, or null without one. */
   readonly projectIds: ReadonlyArray<ProjectId> | null;
   readonly name: string;
+  /** On there, or in some of the selected project's checkouts. */
+  readonly enabled: boolean;
   readonly state: MatrixState;
 }
 
@@ -269,12 +276,12 @@ export function harnessCellState(
 ): MatrixState {
   if (!enabled && !mixed) return { kind: "off" };
   if (harness === undefined) return { kind: "unknown", failed: false };
+  if (!isHarnessAvailable(harness)) {
+    return { kind: "failed", text: msg({ context: "harness status" })`Unavailable` };
+  }
   if (harness.status === "disabled") {
     // The device has it off, so nothing checked it for the project that turns it on.
     return !projectScoped ? { kind: "unknown", failed: false } : mixed ? MIXED : { kind: "on" };
-  }
-  if (!isHarnessAvailable(harness)) {
-    return { kind: "failed", text: msg({ context: "harness status" })`Unavailable` };
   }
   // An ACP agent that is not prepared reports the same fields as one still being checked.
   if (harness.driver !== "acpRegistry" && isHarnessCheckPending(harness)) {
@@ -359,6 +366,7 @@ export function buildHarnessRows(
         harness,
         projectIds,
         name: instanceName(instance),
+        enabled: enablement.enabled || enablement.mixed,
         state: harnessCellState(harness, enablement),
       });
       byHarness.set(key, cells);
@@ -505,99 +513,111 @@ export const harnessesEnvironmentsInScope = (
   );
 
 export interface HarnessNote {
-  readonly tone: "danger" | "warning" | "muted";
+  /** The color of the dot before the text. */
+  readonly dot: ReturnType<typeof harnessStatusTone>;
   readonly text: string;
 }
 
-/** Off on the device, a harness's status is only that, even where a project has it on. */
-const saysStatus = ({ harness }: HarnessCell) => harness?.status !== "disabled";
-
-/** The state of an account page's row, or null where `harnessCellNote` already says it. */
-export function harnessEnvironmentState(
+/** The state of an environment without the account. `harnessCellNote` says the others'. */
+export const harnessEnvironmentState = (
   row: HarnessAccountRow,
   environment: HarnessesEnvironment,
-): string | Msg | null {
-  const state = matrixState(row, environment);
-  const cell = row.cells.find(
-    (entry) => entry.environment.environmentId === environment.environmentId,
-  );
-  return needsAttention(state) || (state.kind === "on" && cell !== undefined && saysStatus(cell))
+): string | Msg | null =>
+  row.cells.some((cell) => cell.environment.environmentId === environment.environmentId)
     ? null
-    : matrixStateLabel(state);
-}
+    : matrixStateLabel(matrixState(row, environment));
 
-/** What an account needs on one environment, or how it is doing there. One line; its page says more. */
-export function harnessCellNote(cell: HarnessCell, resolve: M): HarnessNote | null {
-  const { environment, instance, projectIds, state } = cell;
-  const { enablementNote } = describeHarnessInstance(
+/** How an account is doing on one environment: its plan, or what it needs. One line. */
+export function harnessCellNote(cell: HarnessCell, resolve: M): HarnessNote {
+  const { environment, instance, projectIds, harness, enabled } = cell;
+  const { enablementNote, summary } = describeHarnessInstance(
     { config: environment.config, harnesses: environment.harnesses, row: instance, projectIds },
     resolve,
   );
-  switch (state.kind) {
-    case "failed":
-      return { tone: "danger", text: resolve(matrixStateLabel(state)) };
-    case "sign-in":
-      return { tone: "warning", text: resolve(matrixStateLabel(state)) };
-    case "on":
-      return {
-        tone: "muted",
-        text: [saysStatus(cell) ? resolve(matrixStateLabel(state)) : null, enablementNote]
-          .filter(Boolean)
-          .join(" · "),
-      };
-    default:
-      return enablementNote === undefined ? null : { tone: "muted", text: enablementNote };
-  }
+  const dot = harnessStatusTone(harness, enabled);
+  const says = summary.account ?? summary.headline;
+  return {
+    dot,
+    text:
+      enablementNote === undefined || dot === "warning" || dot === "danger"
+        ? says
+        : `${says} · ${enablementNote}`,
+  };
 }
 
-/**
- * The second line of a plain row: what needs you, or with one environment its status. The row's
- * trailing text already names the only environment that has it, or counts them.
- */
-export function harnessRowNote(
-  row: HarnessAccountRow,
-  environments: ReadonlyArray<HarnessesEnvironment>,
-  resolve: M,
-): HarnessNote | null {
-  const online = environments.filter((environment) => environment.online);
-  if (online.length === 1) {
-    return row.cells[0] === undefined ? null : harnessCellNote(row.cells[0], resolve);
-  }
-  const single = online.filter(({ environmentId }) => row.added.has(environmentId)).length === 1;
-  const states = online.map((environment) => matrixState(row, environment));
-  const failed = states.filter(({ kind }) => kind === "failed");
-  if (failed.length > 0) {
+/** The second line of a plain row: how the account is doing, or how many environments it needs you on. */
+export function harnessRowNote(row: HarnessAccountRow, resolve: M): HarnessNote | null {
+  const notes = row.cells.map((cell) => harnessCellNote(cell, resolve));
+  const [first, ...others] = notes;
+  if (
+    first === undefined ||
+    others.every(({ dot, text }) => dot === first.dot && text === first.text)
+  )
+    return first ?? null;
+  const states = row.cells.map(({ state }) => state.kind);
+  const failed = states.filter((kind) => kind === "failed").length;
+  if (failed > 0) {
     return {
-      tone: "danger",
+      dot: notes.some(({ dot }) => dot === "danger") ? "danger" : "warning",
       text: resolve(
-        single
-          ? matrixStateLabel(failed[0]!)
-          : msg`${plural(
-              { count: failed.length },
-              {
-                one: part`${{ count: failed.length }} needs attention`,
-                other: part`${{ count: failed.length }} need attention`,
-              },
-            )}`,
+        msg`${plural(
+          { count: failed },
+          {
+            one: part`${{ count: failed }} needs attention`,
+            other: part`${{ count: failed }} need attention`,
+          },
+        )}`,
       ),
     };
   }
-  const signIn = states.filter(({ kind }) => kind === "sign-in");
-  if (signIn.length === 0) return null;
-  return {
-    tone: "warning",
-    text: resolve(
-      single
-        ? matrixStateLabel(signIn[0]!)
-        : msg`${plural(
-            { count: signIn.length },
-            {
-              one: part`${{ count: signIn.length }} needs sign-in`,
-              other: part`${{ count: signIn.length }} need sign-in`,
-            },
-          )}`,
-    ),
-  };
+  const signIn = states.filter((kind) => kind === "sign-in").length;
+  if (signIn > 0) {
+    return {
+      dot: "warning",
+      text: resolve(
+        msg`${plural(
+          { count: signIn },
+          {
+            one: part`${{ count: signIn }} needs sign-in`,
+            other: part`${{ count: signIn }} need sign-in`,
+          },
+        )}`,
+      ),
+    };
+  }
+  return notes.find(({ dot }) => dot === "success") ?? first;
+}
+
+/** The version an account runs, or null while its environments differ. */
+export function harnessRowVersion(row: HarnessAccountRow, resolve: M): MatrixAside | null {
+  const versions = new Set(row.cells.map(({ harness }) => installedHarnessVersion(harness)));
+  const [text] = versions;
+  if (versions.size !== 1 || text == null) return null;
+  const notices = row.cells.flatMap(({ harness, enabled }) => {
+    const { advisory, problem } = harnessVersionState(
+      harness,
+      { enabled, dispatching: false },
+      resolve,
+    );
+    const says = problem ?? advisory?.title;
+    const strong = problem !== null || (enabled && hasHarnessCompatibilityWarning(harness));
+    return says === undefined
+      ? []
+      : [
+          {
+            tone: strong ? ("warning" as const) : ("muted" as const),
+            text: says,
+            isUpdate: problem !== null || advisory?.checkFailed !== true,
+          },
+        ];
+  });
+  // An environment that could not check must not hide another's update.
+  const notice =
+    notices.find(({ tone }) => tone === "warning") ??
+    notices.find(({ isUpdate }) => isUpdate) ??
+    notices[0] ??
+    null;
+  return { text, notice };
 }
 
 /** Why a session can't change a setting of an environment's harnesses, in one short line, or null. */

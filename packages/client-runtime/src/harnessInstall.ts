@@ -1,7 +1,6 @@
 import type { HarnessInstallState } from "@xcode/contracts";
 import type { ServerHarness } from "@xcode/contracts";
 import { type M, mSource, msg, type Msg } from "gt-i18n";
-
 import { harnessClients } from "./harnessClients.ts";
 import { readCodexSetupMode } from "./harnessInstanceSettings.ts";
 import { readHarnessConfigString } from "./harnessSettingsForm.ts";
@@ -177,13 +176,19 @@ export function harnessRuntimeState(
   const installed = harness.installed || (!customBinary && installation?.installedVersion != null);
   const checking = !installed && isHarnessCheckPending(harness);
   const active = isHarnessInstallActive(installation);
+  const isUpdate =
+    installation?.installedVersion != null &&
+    installation.version !== null &&
+    installation.version !== installation.installedVersion;
   const status =
     installation === null || (progress === null && checking)
       ? msg`Checking ${{ name }}.`
       : progress !== null
         ? progress
         : installed
-          ? msg("Installed.")
+          ? isUpdate
+            ? msg("Update available")
+            : msg("Installed.")
           : customBinary
             ? enabled
               ? msg`The configured ${{ name }} binary is unavailable.`
@@ -191,10 +196,6 @@ export function harnessRuntimeState(
             : installation.totalBytes
               ? msg`${{ size: Math.ceil(installation.totalBytes / 1_000_000) }} MB download.`
               : msg("Not installed.");
-  const isUpdate =
-    installation?.installedVersion != null &&
-    installation.version !== null &&
-    installation.version !== installation.installedVersion;
   // The vendor scripts (Claude Code, and Codex outside ChatGPT account mode) stop at an installed
   // CLI, so they cannot reinstall it.
   const canReplace =
@@ -285,7 +286,8 @@ export const hasManagedProgram = (
 
 export interface HarnessProgram {
   readonly name: string;
-  readonly status: string;
+  /** Null once it is installed and there is nothing to do about it. */
+  readonly status: string | null;
   readonly running: HarnessRuntimeState["running"];
   readonly problem: string | null;
   readonly notes: ReadonlyArray<string>;
@@ -352,11 +354,14 @@ export function harnessProgram(
   if (signInInstalls && !runtime.canRemove) return null;
   return {
     name,
-    status: runtime.status,
+    status:
+      runtime.installed && runtime.running === null && !runtime.install?.isUpdate
+        ? null
+        : runtime.status,
     running: signInInstalls ? null : runtime.running,
     problem: runtime.failed && !signInInstalls ? runtime.message : null,
     notes: customBinary
-      ? [resolve(msg("Uses the custom binary path below."))]
+      ? [resolve(msg("Uses the custom command below."))]
       : installerNote !== null && !signInInstalls
         ? [resolve(installerNote)]
         : !runtime.installed && harness.setup?.canInstall !== true

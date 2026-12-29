@@ -15,6 +15,7 @@ import {
   harnessCellKey,
   harnessRowNote,
   harnessesReadOnlyNote,
+  harnessRowVersion,
 } from "@xcode/client-runtime/harnesses-matrix";
 import { useNavigation } from "@react-navigation/native";
 import { EnvironmentMatrix } from "./components/EnvironmentMatrix";
@@ -84,7 +85,8 @@ export function SettingsHarnessAccountsRouteScreen() {
               rows={rows}
               environments={online}
               renderIcon={(row) => <HarnessAccountIcon row={row} />}
-              note={(row) => harnessRowNote(row, online, m)}
+              aside={(row) => harnessRowVersion(row, m)}
+              note={(row) => harnessRowNote(row, m)}
               onOpen={open}
               {...(readOnly === undefined ? {} : { footer: m(readOnly) })}
             >

@@ -82,10 +82,10 @@ Open **Settings → Harnesses**, select the environment, and enable the harnesse
 | **Pi**           | Install [Pi](./harnesses-pi.md) (Node.js 22.19+) and run `pi` → `/login`.                                                               | [Pi](./harnesses-pi.md)                   |
 | **Muse Code**    | Install [Muse Code](https://dev.meta.ai/docs/muse-code) and run `muse login`.                                                           | [Muse Code](./harnesses-muse.md)          |
 | **fx**           | Install [fx](https://fx.sh) and run `fx login`.                                                                                         | [fx](./harnesses-fx.md)                   |
-| **ACP Registry** | Add GitHub Copilot and other agents in **Settings → Harnesses → Add harness → Show more**.                                              | [ACP](./harnesses-acp.md)                 |
+| **ACP Registry** | Add GitHub Copilot and other agents in **Settings → Harnesses → Add harness → More agents**.                                            | [ACP](./harnesses-acp.md)                 |
 
-- **Binary path**: If a CLI isn't on the server's `PATH` (common with version managers), set **Binary path** in the harness's settings.
-- **Updates**: Click **Update now** on outdated harness cards (supports Homebrew, mise `latest`, npm/pnpm/Yarn/Bun/Volta/Vite+, or the CLI's own updater; update Nix, Chocolatey, or pinned mise installs manually).
+- **Command**: If a CLI isn't on the server's `PATH` (common with version managers), set **Command** in the harness's settings.
+- **Updates**: Select an outdated harness and click **Update now** (supports Homebrew, mise `latest`, npm/pnpm/Yarn/Bun/Volta/Vite+, or the CLI's own updater; update Nix, Chocolatey, or pinned mise installs manually).
 - **Multiple instances**: Add extra harness instances for separate accounts, API keys, or custom endpoints (mark secret env vars as sensitive).
 
 ### Harness check timeouts

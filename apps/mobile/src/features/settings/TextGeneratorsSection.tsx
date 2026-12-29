@@ -20,7 +20,6 @@ import { useNavigation } from "@react-navigation/native";
 import { useGT, useMessages } from "gt-react-native";
 import { useRef, useState } from "react";
 import { Keyboard, View } from "react-native";
-
 import { HarnessIcon } from "../../components/HarnessIcon";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
@@ -125,7 +124,7 @@ export function TextGeneratorSheet(props: {
   const [form, setForm] = useState(() => textGeneratorForm(environments, editing));
   const [closed, setClosed] = useState(false);
   const scroll = useRef<SheetFormHandle | null>(null);
-  const { targets, secretSources, problems, asksBaseUrl, needsKey, storedKey, generator } =
+  const { targets, secretSources, problems, asksBaseUrl, needsKey, storedKey, keyNote, generator } =
     textGeneratorView(form, environments, m);
   const { fixed } = targets;
   const saving = form.choice.saving.size > 0;
@@ -244,7 +243,7 @@ export function TextGeneratorSheet(props: {
           title={keyLabel}
           setting={{
             label: keyLabel,
-            description: gt`Stored on the environment and never returned to the app.`,
+            description: keyNote ?? gt`Stored on the environment and never returned to the app.`,
             placeholder: undefined,
             secret: true,
             stored: storedKey,
