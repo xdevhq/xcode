@@ -46,6 +46,9 @@ import { useTerminalUiStateStore } from "~/terminalUiStateStore";
 import { FilesChatThreadPicker, useFilesPageProject } from "./FilesProjectPicker";
 import { filesTreeHandle, useFilesSidebarSlot } from "./filesSidebarSlot";
 import { useStableCallback } from "~/hooks/useStableCallback";
+import { readRightPanelSheetLayout } from "~/hooks/useRightPanelSheetLayout";
+import { uncoverTerminalDrawer } from "~/lib/revealThreadTerminal";
+import { threadPopoutWindow } from "~/threadPopoutStore";
 
 const FilePreviewPanel = lazy(() => import("../files/FilePreviewPanel"));
 const WorkflowThreadPane = lazy(() => import("../workflows/WorkflowThreadPane"));
@@ -109,6 +112,10 @@ function FilesPanelControls(props: { readonly chatThreadRef: ScopedThreadRef | n
         rightPanelUnavailableLabel={gt`Open a thread first to chat beside your files`}
         onToggleTerminal={() => {
           if (chatThreadRef === null) return;
+          // The thread's own window: its drawer can sit behind a maximized panel or a sheet.
+          uncoverTerminalDrawer(chatThreadRef, {
+            sheetLayout: readRightPanelSheetLayout(threadPopoutWindow(chatThreadRef) ?? window),
+          });
           useTerminalUiStateStore.getState().setTerminalOpen(chatThreadRef, true);
           openThreadPage(chatThreadRef);
         }}
