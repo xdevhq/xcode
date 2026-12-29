@@ -9,13 +9,13 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as PlatformError from "effect/PlatformError";
 import { ChildProcessSpawner } from "effect/process";
-
-import packageJson from "../../package.json" with { type: "json" };
 import * as ServerConfig from "../config.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
 import * as TriageService from "./TriageService.ts";
 import { pickSourceRef } from "./TriageService.ts";
+
+import packageJson from "../../package.json" with { type: "json" };
 
 const MAIN = "a1dc856ee61278d0199c36d4bcdef5fdea4d21fe\trefs/heads/main";
 
@@ -160,6 +160,7 @@ it.effect("opens triage without waiting to check or remove clones of earlier bui
 
     const { prompt } = yield* triage.prepare({ client: {} });
     yield* Deferred.succeed(staleCheckDone, undefined);
+    yield* triage.drain;
 
     assert.include(prompt, "triage-playbook.md");
   }).pipe(Effect.provide(TestLayer)),
