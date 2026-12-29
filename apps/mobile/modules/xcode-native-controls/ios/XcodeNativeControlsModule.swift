@@ -63,6 +63,10 @@ public final class XcodeNativeControlsModule: Module {
       ViewName("ScrollEdgeBleed")
     }
 
+    View(XcodeTitleMenuTapAreaInstaller.self) {
+      ViewName("TitleMenuTapArea")
+    }
+
     AsyncFunction("generateDpopKey") { XcodeDpopKeys.generate() }
 
     AsyncFunction("dpopKeyMatches") { (privateKey: Data, publicKey: Data) in

@@ -29,6 +29,7 @@ import type { AppBarMenu, AppBarMenuItem, AppBarProps, AppBarAction } from "./Ap
 import type { AppSymbolName } from "./AppSymbol";
 import { useNativeMailSearchToolbar } from "../../native/use-native-mail-search-toolbar";
 import { useControlTheme } from "./useControlTheme";
+import { TitleMenuTapArea } from "../../native/TitleMenuTapArea.ios";
 
 export const listSearchMode = "inline";
 
@@ -266,6 +267,7 @@ export function AppBar(props: AppBarProps) {
               : undefined),
         }}
       />
+      {props.titleMenu?.items.length ? <TitleMenuTapArea /> : null}
       {props.onClose ? (
         <Toolbar placement="left">
           <Toolbar.Button

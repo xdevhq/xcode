@@ -1,6 +1,7 @@
 import { act, createContext, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vite-plus/test";
+import { AppBar } from "./AppBar";
 
 const header = vi.hoisted(() => ({ options: {} as Record<string, unknown> }));
 
@@ -36,6 +37,7 @@ vi.mock("../../native/NativeWorkspaceColumns", () => ({
   useNativeWorkspaceColumnsSupported: () => false,
 }));
 vi.mock("../../native/native-layout-metrics", () => ({ useDeviceType: () => "phone" }));
+vi.mock("../../native/TitleMenuTapArea.ios", () => ({ TitleMenuTapArea: () => null }));
 vi.mock("../../native/use-native-mail-search-toolbar", () => ({
   useNativeMailSearchToolbar: () => false,
 }));
@@ -53,8 +55,6 @@ vi.mock("../../features/layout/native-mail-search-toolbar", () => ({
 vi.mock("../../features/settings/appearance/AppearancePreferencesProvider", () => ({
   useAppearancePreferences: () => ({ themeVariables: {} }),
 }));
-
-import { AppBar } from "./AppBar";
 
 let root: Root | null = null;
 
