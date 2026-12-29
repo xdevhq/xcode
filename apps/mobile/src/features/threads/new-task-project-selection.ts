@@ -3,6 +3,7 @@ import { availableScratchWorkspaceRoot } from "@xcode/client-runtime/operations/
 import {
   isPickableProjectMember,
   isRepositoryRootProject,
+  findSameRepositoryFolderProject,
 } from "@xcode/client-runtime/state/project-grouping";
 import type { EnvironmentProject } from "@xcode/client-runtime/state/shell";
 import { repositoryGroupingKeyOf, type EnvironmentId, type ServerConfig } from "@xcode/contracts";
@@ -129,6 +130,9 @@ export function resolveEnvironmentProjectMatch(
     return repositoryKey !== null && projectKey !== null && projectKey !== repositoryKey;
   };
   return (
+    (selectedProject !== null
+      ? findSameRepositoryFolderProject(selectedProject, projectsOnTarget)
+      : undefined) ??
     (repositoryKey !== null
       ? projectsOnTarget.find(
           (project) =>
