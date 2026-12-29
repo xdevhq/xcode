@@ -62,7 +62,41 @@ describe("consumeInitialAppURL", () => {
     expect(consumeNativeLaunchIntent).toHaveBeenCalledTimes(1);
   });
 
-  it("leaves non-Android, dev-client, and expo-sharing launch URLs untouched", async () => {
+  it("does not reopen a handled iOS launch URL after a JS reload", async () => {
+    let launchUrl: string | null = "xcodeapp://threads/env-1/launch-thread";
+    const read = () =>
+      consumeInitialAppURL({
+        getInitialURL: async () => launchUrl,
+        consumeNativeLaunchIntent: async () => {
+          launchUrl = null;
+          return true;
+        },
+        isAndroid: false,
+      });
+
+    await expect(read()).resolves.toBe("xcodeapp://threads/env-1/launch-thread");
+    await expect(read()).resolves.toBeNull();
+  });
+
+  it("drops an iOS launch URL that an earlier JS instance consumed", async () => {
+    const url = "xcodeapp://threads/env-1/launch-thread";
+    let consumedUrl: string | null = null;
+    const read = () =>
+      consumeInitialAppURL({
+        getInitialURL: async () => url,
+        consumeNativeLaunchIntent: (launchUrl) => {
+          if (consumedUrl === launchUrl) return false;
+          consumedUrl = launchUrl;
+          return true;
+        },
+        isAndroid: false,
+      });
+
+    await expect(read()).resolves.toBe(url);
+    await expect(read()).resolves.toBeNull();
+  });
+
+  it("leaves dev-client and expo-sharing launch URLs untouched", async () => {
     const clearInitialURL = vi.fn();
     const consumeNativeLaunchIntent = vi.fn(async () => true);
 
@@ -84,15 +118,6 @@ describe("consumeInitialAppURL", () => {
         isAndroid: true,
       }),
     ).resolves.toBe("xcodeapp://expo-sharing/anything");
-
-    await expect(
-      consumeInitialAppURL({
-        getInitialURL: async () => "xcodeapp://threads/env-1/thread-1",
-        clearInitialURL,
-        consumeNativeLaunchIntent,
-        isAndroid: false,
-      }),
-    ).resolves.toBe("xcodeapp://threads/env-1/thread-1");
 
     expect(clearInitialURL).not.toHaveBeenCalled();
     expect(consumeNativeLaunchIntent).not.toHaveBeenCalled();
