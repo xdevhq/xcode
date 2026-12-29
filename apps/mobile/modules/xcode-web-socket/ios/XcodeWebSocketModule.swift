@@ -24,7 +24,6 @@ public final class XcodeWebSocketModule: Module {
   private var requests: [String: XcodeVerifiedRequest] = [:]
   private var nextId = 1
   private let lock = NSLock()
-  private var session: URLSession?
   private let delegateQueue: OperationQueue = {
     let queue = OperationQueue()
     queue.maxConcurrentOperationCount = 1
@@ -56,9 +55,12 @@ public final class XcodeWebSocketModule: Module {
     }
 
     Function("connect") { (url: URL, protocols: [String]) -> Int in
-      let session = self.session ?? self.makeSession()
-      self.session = session
-      return self.startConnection(url, protocols: protocols, session: session)
+      // A session per socket, invalid as soon as its one task ends: a socket opened after a
+      // network change must not inherit connection state from the network before it.
+      let session = self.makeSession()
+      let id = self.startConnection(url, protocols: protocols, session: session)
+      session.finishTasksAndInvalidate()
+      return id
     }
 
     Function("connectVerified") { (url: URL, protocols: [String], httpsOrigin: URL, leafSpkiSha256: String) throws -> Int in
@@ -113,7 +115,9 @@ public final class XcodeWebSocketModule: Module {
     }
 
     OnDestroy {
-      self.session?.invalidateAndCancel()
+      for task in self.withLock({ self.connections.values.compactMap(\.task) }) {
+        task.cancel()
+      }
       let sessions = self.withLock { self.connections.values.compactMap(\.verifiedSession) }
       for session in sessions { session.invalidateAndCancel() }
       let transfers = self.withLock {
@@ -214,12 +218,11 @@ public final class XcodeWebSocketModule: Module {
       return connection
     }
     task.resume()
-    receive(on: connection, task: task)
     return connection.id
   }
 
   private func makeSession() -> URLSession {
-    let configuration = URLSessionConfiguration.default
+    let configuration = URLSessionConfiguration.ephemeral
     // Dev clients register URLProtocol classes that intercept the upgrade and drop the socket.
     configuration.protocolClasses = []
     return URLSession(configuration: configuration, delegate: SessionDelegate(module: self), delegateQueue: delegateQueue)
@@ -272,6 +275,9 @@ public final class XcodeWebSocketModule: Module {
   fileprivate func didOpen(task: URLSessionWebSocketTask) {
     guard let connection = connection(for: task) else { return }
     sendEvent("open", ["id": connection.id])
+    // Not before the upgrade: a receive that fails while connecting would cancel the task, and
+    // JavaScript drops a message that reaches it ahead of "open".
+    receive(on: connection, task: task)
   }
 
   fileprivate func didClose(task: URLSessionWebSocketTask, code: URLSessionWebSocketTask.CloseCode, reason: Data?) {
