@@ -11,7 +11,6 @@ import {
   type ThreadId,
   type ThreadPullRequestWatch,
 } from "@xcode/contracts";
-import { resolveXcodeMcpToolId } from "@xcode/shared/xcodeMcpToolPresentation";
 import { commandIndicatesFailure, compactDynamicToolOutput } from "@xcode/shared/toolOutput";
 import {
   changeRequestsClosedBy,
@@ -31,7 +30,6 @@ import * as Exit from "effect/Exit";
 import * as FiberMap from "effect/FiberMap";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as Predicate from "effect/Predicate";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
@@ -59,25 +57,10 @@ import {
 } from "./pullRequestWatch.ts";
 import * as AgentPullRequestEnds from "./AgentPullRequestEnds.ts";
 
-/**
- * The pull requests a `pull_request_merge` call merges, or undefined for any other tool or an
- * `auto` merge, which the host makes later. Some providers nest the arguments under `args`.
- */
-const changeRequestsMergedByTool = (
-  toolName: string | null,
-  input: unknown,
-): ReadonlySet<number> | "any" | undefined => {
-  if (resolveXcodeMcpToolId(toolName) !== "pull_request_merge") return undefined;
-  const fields = Predicate.isObject(input)
-    ? Predicate.isObject(input.args)
-      ? input.args
-      : input
-    : undefined;
-  if (fields?.auto === true) return undefined;
-  // A stack merge also merges the layers below the one it names.
-  return typeof fields?.number === "number" && fields.stack !== true
-    ? new Set([fields.number])
-    : "any";
+/** An `auto` merge is left out: the host makes it later. */
+const mergedNowByTool = (toolName: string | null, input: unknown) => {
+  const merge = AgentPullRequestEnds.mergeToolCall(toolName, input);
+  return merge?.auto === false ? merge.named : undefined;
 };
 
 /** Full sweeps spend the account's shared host quota on reviews as well as CI. */
@@ -1171,7 +1154,7 @@ export const makeWithSource = Effect.fn("PullRequestWatchReactor.makeWithSource"
               ? changeRequestsClosedBy(item.input)
               : undefined
             : item.type === "dynamic_tool"
-              ? changeRequestsMergedByTool(item.toolName, item.input)
+              ? mergedNowByTool(item.toolName, item.input)
               : undefined;
         if (closes === undefined) {
           // An update can reveal `auto` after an earlier one, without the input, counted it.

@@ -3081,6 +3081,7 @@ Trigger: ${eventRun.event_summary}`
             projectIds: event.projectIds,
             type: "pr.merged",
             occurredAt: event.mergedAt,
+            merged: event,
             summary: `Pull request #${event.number} was merged in ${event.repository}. ${event.url}`,
           })
           .pipe(Effect.mapError((cause) => taskError("Could not queue repo event.", { cause }))),
