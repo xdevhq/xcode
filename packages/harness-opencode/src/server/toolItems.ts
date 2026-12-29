@@ -1,6 +1,8 @@
 import { isOrchestrationV2WorkActive, type OrchestrationV2TurnItem } from "@xcode/contracts";
+import { mcpToolPresentation } from "@xcode/harness-core/server/mcpToolPresentation";
 import { splitsSurrogatePair } from "@xcode/shared/assistantCitations";
 import { parseGrepOutput } from "@xcode/shared/grepOutput";
+import { CATALOG_MCP_SERVER } from "@xcode/shared/mcpApp";
 import { HTML_RENDER_TOOL_NAME } from "@xcode/shared/htmlRender";
 import { resolveXcodeMcpToolId } from "@xcode/shared/xcodeMcpToolPresentation";
 import {
@@ -84,6 +86,53 @@ function openCodeToolProjectionKind(
     return "file_search";
   }
   return "dynamic_tool";
+}
+
+const NATIVE_TOOLS_WITH_UNDERSCORE = new Set([
+  "code_search",
+  "apply_patch",
+  "experimental_image_generate",
+  ...["list", "create", "update", "pause", "resume", "delete"].map((name) => `automation_${name}`),
+]);
+
+// `xcodeMcpServerName` in v2/adapter.ts names X Code's server; its Resources server adds `_catalog`.
+const XCODE_SERVER_TOOL = /^xcode-[0-9a-f]{16}_(catalog_)?/;
+
+/** Resources tools are known by name, so they need no registered server, as after a reconnect. */
+export function openCodeResourcesTool(toolName: string): OpenCodeMcpTool | undefined {
+  const match = XCODE_SERVER_TOOL.exec(toolName);
+  return match?.[1] === undefined
+    ? undefined
+    : { server: CATALOG_MCP_SERVER, name: toolName.slice(match[0].length) };
+}
+
+/** False when the name alone says whether the tool comes from an MCP server. */
+export const openCodeToolNeedsMcpServers = (toolName: string) =>
+  toolName.includes("_") &&
+  !NATIVE_TOOLS_WITH_UNDERSCORE.has(toolName) &&
+  !toolName.startsWith("mcp__") &&
+  !toolName.startsWith("xcu-") &&
+  !XCODE_SERVER_TOOL.test(toolName) &&
+  resolveXcodeMcpToolId(toolName) === null;
+
+export interface OpenCodeMcpTool {
+  /** Undefined when several servers' names fit the tool. */
+  readonly server: string | undefined;
+  readonly name: string;
+}
+
+/** OpenCode names MCP tools `<server>_<tool>` and replaces other characters with `_`. */
+export function openCodeMcpTool(
+  toolName: string,
+  serverNames: ReadonlyArray<string>,
+): OpenCodeMcpTool | undefined {
+  const prefixOf = (server: string) => `${server.replace(/[^a-zA-Z0-9_-]/g, "_")}_`;
+  const matches = serverNames.filter((server) => toolName.startsWith(prefixOf(server)));
+  const [server] = matches;
+  if (server === undefined) return undefined;
+  return matches.length === 1
+    ? { server, name: toolName.slice(prefixOf(server).length) }
+    : { server: undefined, name: toolName };
 }
 
 const XCODEAPP_WEB_SEARCH_TOOL = "xcode_web_search";
@@ -410,10 +459,30 @@ export function openCodeToolTurnItem(
     readonly completedMetadata: unknown;
     /** This thread's OpenCode 2 X Code server; its tools are named `<server>_<tool>`. */
     readonly xcodeMcpServer?: string | undefined;
+    /** Set when the tool comes from an MCP server, whose tool names say nothing about their kind. */
+    readonly mcp?: OpenCodeMcpTool | undefined;
     readonly files?: ReadonlyArray<{ readonly uri: string; readonly mime: string }> | undefined;
   },
 ): OrchestrationV2TurnItem {
   const { input, output } = tool;
+  if (tool.mcp !== undefined) {
+    return {
+      ...base,
+      type: "dynamic_tool",
+      ...(tool.mcp.server === undefined
+        ? {}
+        : mcpToolPresentation({
+            serverName: tool.mcp.server,
+            toolName: tool.mcp.name,
+            title: base.title === tool.name ? undefined : base.title,
+          })),
+      toolName: tool.name,
+      input,
+      ...(output === undefined && !tool.files?.length
+        ? {}
+        : { output: openCodeToolOutput(output, tool.files) }),
+    };
+  }
   // Like asXcodeWebSearchTurnItem: a running search stays dynamic_tool so Stop and settlement end it.
   const webSearchQuery = isOrchestrationV2WorkActive(base.status)
     ? undefined

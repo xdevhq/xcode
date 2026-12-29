@@ -60,7 +60,6 @@ import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import { brokenVersionDetail } from "@xcode/harness-core/server/compatibility";
 import * as HarnessHost from "@xcode/harness-core/server/HarnessHost";
-import { mcpToolPresentation } from "@xcode/harness-core/server/mcpToolPresentation";
 import * as McpHarnessSessions from "@xcode/harness-core/server/McpHarnessSessions";
 import * as HarnessEventLoggers from "@xcode/harness-core/server/HarnessEventLoggers";
 import {
@@ -91,7 +90,7 @@ import {
   makeSubagentChildThread,
   subagentThreadTitle,
 } from "@xcode/harness-core/server/subagentProjection";
-import { openCodeCommandFailed, openCodeToolOutput, openCodeToolTurnItem } from "./toolItems.ts";
+import { openCodeCommandFailed, openCodeMcpTool, openCodeToolTurnItem } from "./toolItems.ts";
 import { OpenCodeHarnessCapabilities } from "./capabilities.ts";
 import {
   appNotesText,
@@ -2285,42 +2284,18 @@ export const makeOpenCodeAdapter = Effect.fn("makeOpenCodeAdapter")(function* (
             );
             if (serverNames !== undefined) turn.mcpServerNames = serverNames;
           }
-          const matchingServers = turn.mcpServerNames?.filter(
-            (name) =>
-              !isNativeTool && part.tool.startsWith(`${name.replace(/[^a-zA-Z0-9_-]/g, "_")}_`),
-          );
-          const serverName = matchingServers?.length === 1 ? matchingServers[0] : undefined;
-          const presentation =
-            serverName === undefined
-              ? {}
-              : mcpToolPresentation({
-                  serverName,
-                  toolName: part.tool.slice(serverName.replace(/[^a-zA-Z0-9_-]/g, "_").length + 1),
-                  title: toolTitle(part) === part.tool ? undefined : toolTitle(part),
-                });
           const files =
             part.state.status === "completed"
               ? part.state.attachments?.map((file) => ({ uri: file.url, mime: file.mime }))
               : undefined;
-          const turnItem: OrchestrationV2TurnItem = matchingServers?.length
-            ? {
-                ...base,
-                type: "dynamic_tool",
-                ...presentation,
-                toolName: part.tool,
-                input,
-                ...(output === undefined && !files?.length
-                  ? {}
-                  : { output: openCodeToolOutput(output, files) }),
-              }
-            : openCodeToolTurnItem(base, {
-                name: part.tool,
-                input,
-                output,
-                files,
-                completedMetadata:
-                  part.state.status === "completed" ? part.state.metadata : undefined,
-              });
+          const turnItem = openCodeToolTurnItem(base, {
+            name: part.tool,
+            input,
+            output,
+            files,
+            completedMetadata: part.state.status === "completed" ? part.state.metadata : undefined,
+            mcp: isNativeTool ? undefined : openCodeMcpTool(part.tool, turn.mcpServerNames ?? []),
+          });
           yield* emitHarnessEvent({
             type: "node.updated",
             driver: OPENCODE_HARNESS,

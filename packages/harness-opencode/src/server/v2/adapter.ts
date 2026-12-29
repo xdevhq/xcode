@@ -115,7 +115,11 @@ import {
   openCodeCodeModeHtmlRenders,
   openCodeCodeModeSentMessages,
   openCodeCommandFailed,
+  openCodeMcpTool,
+  openCodeResourcesTool,
+  openCodeToolNeedsMcpServers,
   openCodeToolTurnItem,
+  type OpenCodeMcpTool,
   stripOpenCodeReturnedSentMessage,
 } from "../toolItems.ts";
 import { OpenCode2HarnessCapabilities } from "../capabilities.ts";
@@ -179,8 +183,12 @@ interface ActiveTurn {
       canBackground?: boolean;
       /** X Code asked OpenCode to move this call for a steer; the agent was waiting on it. */
       movedForSteer?: boolean;
+      /** Resolved once, so the item keeps its type until the call ends; null when not an MCP tool. */
+      mcp?: OpenCodeMcpTool | null;
     }
   >;
+  /** The MCP servers of the session's directory, read when a tool name could be one of theirs. */
+  mcpServers?: { readonly directory: string; readonly names: ReadonlyArray<string> } | undefined;
   readonly startedAt: Map<string, DateTime.Utc>;
   readonly ordinals: Map<string, number>;
   nextOrdinal: number;
@@ -1621,6 +1629,28 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Ha
       });
     });
 
+    const mcpToolOf = Effect.fnUntraced(function* (
+      state: ThreadState,
+      turn: ActiveTurn,
+      toolName: string,
+    ) {
+      const resources = openCodeResourcesTool(toolName);
+      if (resources !== undefined || !openCodeToolNeedsMcpServers(toolName)) return resources;
+      const { directory } = state;
+      if (turn.mcpServers?.directory !== directory) {
+        const names = yield* client.mcp.list({ location: { directory } }).pipe(
+          Effect.map(({ data }) =>
+            data.flatMap(({ name, status }) => (status.status === "disabled" ? [] : [name])),
+          ),
+          Effect.timeout("1 second"),
+          Effect.orElseSucceed(() => undefined),
+        );
+        if (names === undefined) return undefined;
+        turn.mcpServers = { directory, names };
+      }
+      return openCodeMcpTool(toolName, turn.mcpServers.names);
+    });
+
     const emitTool = Effect.fnUntraced(function* (
       state: ThreadState,
       turn: ActiveTurn,
@@ -1690,8 +1720,12 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Ha
       const startedAt = turn.startedAt.get(id) ?? updatedAt;
       const completedAt = status === "running" ? null : updatedAt;
       const nativeId = `${turn.scope}${id}`;
+      if (tool.mcp === undefined) tool.mcp = (yield* mcpToolOf(state, turn, tool.name)) ?? null;
+      const mcp = tool.mcp ?? undefined;
       const settled =
-        status === "completed" && openCodeCommandFailed(tool.name, result?.metadata)
+        status === "completed" &&
+        mcp === undefined &&
+        openCodeCommandFailed(tool.name, result?.metadata)
           ? "failed"
           : status;
       yield* emitNode(state, turn, nativeId, "tool_call", settled, startedAt, completedAt);
@@ -1753,6 +1787,7 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Ha
               ? result?.metadata
               : undefined,
           xcodeMcpServer: rootOf(state).mcp?.name,
+          mcp,
         },
       );
       yield* emit({ type: "turn_item.updated", driver, turnItem });
@@ -4390,6 +4425,10 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Ha
 
     const handleEvent = Effect.fnUntraced(function* (event: OpenCode2Client.OpenCode2StreamEvent) {
       if (event.type === "mcp.status.changed") {
+        for (const { active } of threads.values()) {
+          if (active?.mcpServers?.names.includes(event.data.server) === false)
+            active.mcpServers = undefined;
+        }
         const own = [...threads.values()].flatMap(({ mcp }) => [mcp, mcp?.catalog]);
         for (const mcp of own) {
           if (mcp?.name !== event.data.server) continue;
