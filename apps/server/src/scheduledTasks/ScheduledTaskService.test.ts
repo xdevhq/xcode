@@ -35,7 +35,7 @@ import {
   type CapturedTurn,
   makeCapturingCodexAdapter,
 } from "../../testkit/CapturingCodexAdapter.ts";
-import { makeRun, makeThread } from "../../testkit/PersistenceFixtures.ts";
+import { makeMessage, makeRun, makeThread } from "../../testkit/PersistenceFixtures.ts";
 import {
   makeScheduledTaskServiceLayer,
   makeStubLaunchResult,
@@ -53,6 +53,7 @@ import * as EventSink from "../orchestration-v2/EventSink.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
+import { mergedByEventRun } from "./eventRunMerges.ts";
 import * as ScheduledTaskService from "./ScheduledTaskService.ts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -1363,7 +1364,7 @@ it.effect("resumes delivery after a one-time task is removed and the server rest
   }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
 );
 
-it.effect("recovers a recorded repo event, deduplicates it, and rate-limits the next event", () =>
+it.effect("runs once per merge a minute apart, and not for a merge an event run made", () =>
   Effect.gen(function* () {
     const time = "2026-11-01T07:00:00.000Z";
     yield* TestClock.setTime(Date.parse(time));
@@ -1402,7 +1403,8 @@ it.effect("recovers a recorded repo event, deduplicates it, and rate-limits the 
       yield* service.recordRepoMerge(record);
       yield* service.recordRepoMerge({
         ...record,
-        id: "too-soon",
+        id: "next-merge",
+        number: 43,
         mergedAt: "2026-11-01T07:00:10.000Z",
       });
       yield* service.recordRepoMerge({
@@ -1414,7 +1416,7 @@ it.effect("recovers a recorded repo event, deduplicates it, and rate-limits the 
         yield* sql`SELECT event_id, pending FROM xcode_workflow_v2_scheduled_event_runs ORDER BY event_id`;
       assert.deepEqual(rows, [
         { event_id: record.id, pending: 1 },
-        { event_id: "too-soon", pending: 0 },
+        { event_id: "next-merge", pending: 1 },
       ]);
     }).pipe(
       Effect.provide(
@@ -1449,6 +1451,132 @@ it.effect("recovers a recorded repo event, deduplicates it, and rate-limits the 
       const { runs } = yield* threads.getProjectThreadRecords({ projectId, threadId }, ["runs"]);
       const origin = runs[0]!;
       const now = yield* DateTime.now;
+      const sink = yield* EventSink.EventSinkV2;
+      const wakeRunId = RunId.make("event-wake");
+      const wake = makeMessage(threadId, MessageId.make("message:pr-watch:1"), now, {
+        runId: wakeRunId,
+        role: "user",
+        createdBy: "agent",
+        creationSource: "server",
+      });
+      const command = (input: string, exitCode = 0, runId = origin.id) => ({
+        runId,
+        tool: { type: "command_execution" as const, input, exitCode },
+      });
+      const mergeTool = (input: object, output: object) => ({
+        runId: origin.id,
+        tool: {
+          type: "dynamic_tool" as const,
+          toolName: "mcp__xcode__pull_request_merge",
+          input,
+          output,
+        },
+      });
+      const calls = [
+        command("gh pr merge 50 --auto --squash"),
+        command("gh pr merge 51 --delete-branch", 1),
+        command("gh pr merge 52", 1),
+        command("gh pr merge https://github.com/example/other/pull/53"),
+        command("gh pr merge 54", 0, wakeRunId),
+        command('gh pr close 55 --comment "superseded by merge"'),
+        mergeTool({ number: 56, auto: true }, { state: "open" }),
+        mergeTool(
+          { number: 57 },
+          { isError: true, content: [{ type: "text", text: "Head moved" }] },
+        ),
+      ];
+      yield* sink.write({
+        events: [
+          {
+            id: EventId.make("seed:event:wake-run"),
+            type: "run.created",
+            threadId,
+            runId: wakeRunId,
+            occurredAt: now,
+            payload: {
+              ...origin,
+              id: wakeRunId,
+              ordinal: origin.ordinal + 1,
+              userMessageId: wake.id,
+              status: "completed",
+              startedAt: now,
+              completedAt: now,
+            },
+          },
+          {
+            id: EventId.make("seed:event:wake-message"),
+            type: "message.updated",
+            threadId,
+            occurredAt: now,
+            payload: wake,
+          },
+          ...calls.map(({ runId, tool }, index) => ({
+            id: EventId.make(`seed:event:call-${index}`),
+            type: "turn-item.updated" as const,
+            threadId,
+            runId,
+            occurredAt: now,
+            payload: {
+              id: TurnItemId.make(`merge-call-${index}`),
+              threadId,
+              runId,
+              nodeId: null,
+              harnessThreadId: null,
+              harnessTurnId: null,
+              nativeItemRef: null,
+              parentItemId: null,
+              ordinal: 50 + index,
+              title: null,
+              // Some providers report failures as completed.
+              status: "completed" as const,
+              startedAt: now,
+              completedAt: now,
+              updatedAt: now,
+              ...tool,
+            },
+          })),
+        ],
+      });
+      const after = (seconds: number) => DateTime.formatIso(DateTime.add(now, { seconds }));
+      const other = ProjectId.make("project:elsewhere");
+      const merges = [
+        { number: 50, mergedAt: after(7200), ownMerge: true },
+        { number: 51, mergedAt: after(0), ownMerge: true },
+        // The call was rejected, then the user merged it.
+        { number: 52, mergedAt: after(30), ownMerge: false },
+        { number: 53, mergedAt: after(0), ownMerge: false },
+        { number: 54, mergedAt: after(0), ownMerge: true },
+        { number: 55, mergedAt: after(7200), ownMerge: false },
+        { number: 56, mergedAt: after(7200), ownMerge: true },
+        { number: 57, mergedAt: after(7200), ownMerge: false },
+      ];
+      for (const { number, mergedAt, ownMerge } of merges) {
+        assert.equal(
+          yield* mergedByEventRun(sql, { ...record, number }, [projectId], Date.parse(mergedAt)),
+          ownMerge,
+          `#${number}`,
+        );
+      }
+      assert.isTrue(
+        yield* mergedByEventRun(
+          sql,
+          { ...record, repository: "example/other", number: 53 },
+          [other],
+          Date.parse(after(0)),
+        ),
+      );
+      for (const number of [50, 52]) {
+        yield* service.recordRepoMerge({
+          ...record,
+          id: `merge-${number}`,
+          number,
+          mergedAt: after(30),
+        });
+      }
+      assert.deepEqual(
+        yield* sql`SELECT event_id FROM xcode_workflow_v2_scheduled_event_runs WHERE pending = 1 ORDER BY event_id`,
+        [{ event_id: "merge-52" }, { event_id: "next-merge" }],
+      );
       const hub = yield* Milestones.MilestoneHub;
       const feeder = yield* OrchestrationMilestones.OrchestrationMilestones;
       yield* feeder.handle({
@@ -1470,6 +1598,19 @@ it.effect("recovers a recorded repo event, deduplicates it, and rate-limits the 
       const { events } = yield* hub.recent();
       assert.include(events[0], { scheduledTaskId: taskId, eventTriggered: true });
 
+      for (const runCount of [2, 3]) {
+        const next = yield* Effect.forkChild(
+          service.subscribeList().pipe(
+            Stream.filter(({ tasks }) =>
+              tasks.some((task) => task.id === taskId && task.runCount === runCount),
+            ),
+            Stream.runHead,
+          ),
+        );
+        yield* TestClock.adjust("70 seconds");
+        yield* Fiber.join(next);
+        assert.equal((yield* service.find(taskId))?.runCount, runCount);
+      }
       assert.isEmpty(
         yield* sql`SELECT event_id FROM xcode_workflow_v2_scheduled_event_runs WHERE pending = 1`,
       );

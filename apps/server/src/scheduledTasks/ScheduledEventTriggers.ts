@@ -8,6 +8,8 @@ import * as NodeSqliteClient from "@xcode/shared/nodeSqliteClient";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 
+import { mergedByEventRun, type MergedPullRequest } from "./eventRunMerges.ts";
+
 export interface ScheduledEvent {
   readonly id: string;
   readonly projectIds: readonly ProjectId[];
@@ -15,6 +17,8 @@ export interface ScheduledEvent {
   readonly occurredAt: string;
   readonly summary: string;
   readonly workflow?: string;
+  /** Set for a merge. Every merge starts a run, so these wait their turn instead of being dropped. */
+  readonly merged?: MergedPullRequest;
 }
 
 export interface PendingEventRun {
@@ -83,13 +87,30 @@ const rateLimitMs = 60_000;
 export const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
 
+  const repoProjects = sql<{ project_id: ProjectId }>`
+    SELECT DISTINCT project_id FROM scheduled_tasks WHERE enabled = 1 AND json_valid(schedule_json)
+      AND json_extract(schedule_json, '$.type') = 'event'
+      AND json_extract(schedule_json, '$.eventType') = 'pr.merged'
+  `.pipe(
+    NodeSqliteClient.readOnly,
+    Effect.map((rows) => rows.map(({ project_id }) => project_id)),
+  );
+
   const record = Effect.fn("ScheduledEventTriggers.record")(function* (event: ScheduledEvent) {
     const occurredAt = Date.parse(event.occurredAt);
     if (!Number.isFinite(occurredAt)) return;
+    if (
+      event.merged !== undefined &&
+      ((yield* repoProjects).every((id) => !event.projectIds.includes(id)) ||
+        (yield* mergedByEventRun(sql, event.merged, event.projectIds, occurredAt)))
+    ) {
+      return;
+    }
+    const queued = event.merged === undefined ? 0 : 1;
     // A skipped event keeps its id so a retry cannot slide past the rate check later.
     yield* sql`
       WITH candidates AS (
-        SELECT task.task_id, task.created_at, task.project_id, task.schedule_json, NOT EXISTS (
+        SELECT task.task_id, task.created_at, task.project_id, task.schedule_json, ${queued} = 1 OR NOT EXISTS (
           SELECT 1 FROM xcode_workflow_v2_scheduled_event_runs AS prior
           WHERE prior.task_id = task.task_id AND prior.accepted = 1
             AND prior.occurred_at > ${occurredAt - rateLimitMs}
@@ -118,11 +139,28 @@ export const make = Effect.gen(function* () {
     `;
   });
 
+  /**
+   * Each task's next event, once a minute has passed since its last run. An event whose run a
+   * restart interrupted is that last run, so it does not wait.
+   */
   const listPending = Effect.fn("ScheduledEventTriggers.listPending")((now: number) =>
     sql<PendingEventRun>`
-      SELECT task_id, task_created_at, project_id, schedule_json, event_id, event_summary
-      FROM xcode_workflow_v2_scheduled_event_runs
-      WHERE pending = 1 AND retry_after <= ${now} ORDER BY retry_after, occurred_at, task_id LIMIT 100
+      WITH due AS (
+        SELECT event_run.*, ROW_NUMBER() OVER (
+          PARTITION BY event_run.task_id
+          ORDER BY event_run.started_at IS NULL, event_run.retry_after, event_run.occurred_at, event_run.event_id
+        ) AS position
+        FROM xcode_workflow_v2_scheduled_event_runs AS event_run
+        WHERE event_run.pending = 1 AND event_run.retry_after <= ${now}
+      )
+      SELECT due.task_id, due.task_created_at, due.project_id, due.schedule_json, due.event_id,
+        due.event_summary
+      FROM due LEFT JOIN scheduled_tasks AS task ON task.task_id = due.task_id
+      WHERE due.position = 1 AND (
+        task.last_run_at IS NULL OR task.last_run_at = due.started_at
+        OR unixepoch(task.last_run_at, 'subsec') * 1000 NOT BETWEEN ${now - rateLimitMs + 1} AND ${now + rateLimitMs}
+      )
+      ORDER BY due.retry_after, due.occurred_at, due.task_id LIMIT 100
     `.pipe(NodeSqliteClient.readOnly),
   );
 
@@ -151,15 +189,6 @@ export const make = Effect.gen(function* () {
   const finish = Effect.fn("ScheduledEventTriggers.finish")((row: PendingEventRun) =>
     sql`UPDATE xcode_workflow_v2_scheduled_event_runs SET pending = 0, event_summary = NULL
       WHERE task_id = ${row.task_id} AND event_id = ${row.event_id}`.pipe(Effect.asVoid),
-  );
-
-  const repoProjects = sql<{ project_id: ProjectId }>`
-    SELECT DISTINCT project_id FROM scheduled_tasks WHERE enabled = 1 AND json_valid(schedule_json)
-      AND json_extract(schedule_json, '$.type') = 'event'
-      AND json_extract(schedule_json, '$.eventType') = 'pr.merged'
-  `.pipe(
-    NodeSqliteClient.readOnly,
-    Effect.map((rows) => rows.map(({ project_id }) => project_id)),
   );
 
   return { record, listPending, defer, markStarted, ownsInterruptedRun, finish, repoProjects };

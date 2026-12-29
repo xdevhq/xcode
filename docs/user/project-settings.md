@@ -67,7 +67,7 @@ Open **Settings → Automations** on web, desktop, or mobile to manage tasks, tu
 
 Choose **On event** when the task should run for a GitHub pull request merge, a thread milestone, or a workflow milestone. Repository and thread events use the task's project. A workflow trigger can match one named workflow or any workflow in the environment.
 
-X Code catches up on GitHub merges when the environment comes back online. Thread and workflow triggers react to live events. Event-triggered runs do not trigger other tasks, and each task has a rate limit to contain loops through new threads.
+X Code catches up on GitHub merges when the environment comes back online. Thread and workflow triggers react to live events. A task starts at most one event-triggered run a minute. Merges that land closer together wait their turn, so each one gets a run; other events in that minute are skipped. Event-triggered runs do not trigger tasks. This includes a pull request the run's agent merges with `gh pr merge` or X Code's merge tool, but not merges made by threads or subagents it starts.
 
 ### Webhook automations
 
