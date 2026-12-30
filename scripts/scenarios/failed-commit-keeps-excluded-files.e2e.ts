@@ -11,11 +11,11 @@ test(
   async ({ xcode, app, screen }) => {
     const project = await xcode.project("demo");
     const thread = await xcode.thread({ project, title: "Partial commit", messages: ["Start"] });
+    const hook = `${project}/.git/hooks/pre-commit`;
 
     await runPromise(
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
-        const hook = `${project}/.git/hooks/pre-commit`;
         yield* fs.writeFileString(hook, "#!/bin/sh\necho 'Commit rejected by hook' >&2\nexit 1\n");
         yield* fs.chmod(hook, 0o755);
         yield* run("git", ["config", "core.hooksPath", ".git/hooks"], { cwd: project });
@@ -36,7 +36,10 @@ test(
     await openCommit();
     await screen.getByRole("button", "Edit", { exact: true }).tap();
     await screen.getByRole("checkbox", "Include later.txt").tap();
-    await laterFile.getByText("Excluded", { exact: true }).waitFor();
+    await screen
+      .getByRole("button", "Include later.txt", { exact: true })
+      .getByText("Excluded", { exact: true })
+      .waitFor();
     await screen.getByPlaceholder("Leave empty to auto-generate").fill("Commit the first change");
     await screen.getByRole("button", "Commit", { exact: true }).tap();
     const failure = screen.getByText("Action failed", { exact: true });
@@ -47,5 +50,14 @@ test(
     await openCommit();
     await app.screenshot("file-selection-after-failed-commit");
     await expect(laterFile).toHaveText(/Excluded/);
+
+    await runPromise(Effect.flatMap(FileSystem.FileSystem, (fs) => fs.remove(hook)));
+    await screen.getByPlaceholder("Leave empty to auto-generate").fill("Commit the first change");
+    await screen.getByRole("button", "Commit", { exact: true }).tap();
+    await screen.getByText(/^Committed [0-9a-f]+$/).waitFor();
+    const { stdout } = await runPromise(
+      run("git", ["diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD"], { cwd: project }),
+    );
+    expect(stdout.trim()).toBe("include.txt");
   },
 );

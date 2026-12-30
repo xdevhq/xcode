@@ -43,7 +43,7 @@ test(
           "Review the demo",
           "--worktree",
           "main",
-          "--provider",
+          "--harness",
           "devReplay",
           "--model",
           "showcase",
