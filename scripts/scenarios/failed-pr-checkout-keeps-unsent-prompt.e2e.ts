@@ -1,8 +1,7 @@
 /// <reference lib="dom" />
 import { expect } from "e2e";
 
-import { run } from "./shell.ts";
-import { runPromise, test, WEB } from "./xcode.ts";
+import { test, WEB } from "./xcode.ts";
 
 declare global {
   interface Window {
@@ -17,14 +16,10 @@ test(
   "A prompt submitted during a failed pull request checkout stays in the composer",
   WEB,
   async ({ xcode, app, browser, screen }) => {
-    const project = await xcode.project("demo", {
+    await xcode.project("demo", {
+      ".git/config": '[remote "origin"]\nurl = https://github.com/example/demo.git\n',
       "xcode.json": JSON.stringify({ defaultThreadEnvMode: "local" }),
     });
-    await runPromise(
-      run("git", ["remote", "add", "origin", "https://github.com/example/demo.git"], {
-        cwd: project,
-      }),
-    );
 
     await browser.addInitScript(() => {
       const started = Promise.withResolvers<void>();
